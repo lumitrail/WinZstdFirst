@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="WinZstdFirst.App.Views.ExtractWindow"
+        Title="압축 풀기"
+        Width="560" SizeToContent="Height" MinWidth="460"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen">
+  <StackPanel Margin="20" Spacing="6">
+    <TextBlock Classes="section" Text="압축 파일" Margin="0,0,0,4" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBox x:Name="ArchiveBox" IsReadOnly="True" />
+      <Button Grid.Column="1" Content="찾아보기..." Click="OnBrowseArchive" />
+    </Grid>
+    <TextBlock x:Name="ArchiveInfo" Classes="hint" />
+
+    <TextBlock Classes="section" Text="풀 위치" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBox x:Name="DestinationBox" Watermark="대상 폴더" />
+      <Button Grid.Column="1" Content="찾아보기..." Click="OnBrowseDestination" />
+    </Grid>
+    <CheckBox x:Name="SubfolderBox" IsChecked="True" />
+    <TextBlock x:Name="FinalPathText" Classes="hint" />
+
+    <StackPanel x:Name="PasswordPanel" IsVisible="False" Spacing="6">
+      <TextBlock Classes="section" Text="암호" />
+      <TextBox x:Name="PasswordBox" PasswordChar="●" Watermark="이 압축 파일은 암호화되어 있습니다" />
+    </StackPanel>
+
+    <TextBlock Classes="section" Text="같은 이름의 파일이 있을 때" />
+    <ComboBox x:Name="ConflictCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+      <ComboBoxItem Content="매번 묻기" />
+      <ComboBoxItem Content="모두 덮어쓰기" />
+      <ComboBoxItem Content="모두 이름 바꾸기 (예: 파일 (2).txt)" />
+      <ComboBoxItem Content="모두 건너뛰기" />
+    </ComboBox>
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,14,0,0">
+      <Button Content="풀기" Classes="accent" MinWidth="96" HorizontalContentAlignment="Center" Click="OnExtract" IsDefault="True" />
+      <Button Content="취소" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCancel" IsCancel="True" />
+    </StackPanel>
+  </StackPanel>
+</Window>

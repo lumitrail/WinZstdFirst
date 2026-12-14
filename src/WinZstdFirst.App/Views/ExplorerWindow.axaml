@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="WinZstdFirst.App.Views.ExplorerWindow"
+        Title="tar.zst 내용 보기"
+        Width="900" Height="600" MinWidth="560" MinHeight="360"
+        WindowStartupLocation="CenterScreen">
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,10">
+      <SelectableTextBlock x:Name="ArchiveText" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock x:Name="StatusText" Classes="hint" VerticalAlignment="Center" />
+        <TextBox x:Name="SearchBox" Grid.Column="1" Width="240" Watermark="이름으로 필터" />
+      </Grid>
+      <ProgressBar x:Name="LoadBar" Minimum="0" Maximum="1" Height="4" />
+    </StackPanel>
+
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
+      <Button x:Name="ExtractSelectedButton" Content="선택 항목 풀기..." Click="OnExtractSelected" IsEnabled="False" />
+      <Button x:Name="ExtractAllButton" Content="모두 풀기..." Classes="accent" Click="OnExtractAll" IsEnabled="False" />
+      <Button Content="닫기" MinWidth="88" HorizontalContentAlignment="Center" Click="OnClose" />
+    </StackPanel>
+
+    <DataGrid x:Name="EntryGrid"
+              IsReadOnly="True"
+              SelectionMode="Extended"
+              CanUserSortColumns="True"
+              CanUserResizeColumns="True"
+              GridLinesVisibility="None"
+              HeadersVisibility="Column">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="*" />
+        <DataGridTextColumn Header="크기" Binding="{Binding SizeText}" SortMemberPath="Size" Width="110" />
+        <DataGridTextColumn Header="수정한 날짜" Binding="{Binding ModifiedText}" SortMemberPath="Modified" Width="160" />
+        <DataGridTextColumn Header="종류" Binding="{Binding KindText}" Width="90" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</Window>

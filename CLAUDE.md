@@ -2,24 +2,53 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Project state
+## 목표
 
-`WinZstdFirst` is a freshly scaffolded Visual Studio solution with no source code yet:
+Windows에서 `.tar.zst`를 **임시 파일 없이 메모리 스트림만으로** 압축/해제하는 프로그램. Zstandard(`.tar.zst`)만 다룬다. zip/7z/rar 등은 범위 밖.
 
-- `WinZstdFirst.sln` — contains one project.
-- `WinZstdFirst/WinZstdFirst.csproj` — SDK-style C# **class library** targeting `net9.0`, with `ImplicitUsings` and `Nullable` enabled. No package references, no `OutputType` (so it builds a DLL, not an executable).
+## 기술 스택 및 제약
 
-There is no test project, README, or lint configuration. Update this file once real architecture exists.
+- **.NET 9로 개발한다** (특별한 언급이 없는 한). VS 2022 Enterprise 환경이라서 그렇다. 나중에 VS 2026 Community + .NET 10으로 옮길 예정이다. 전환할 때는 `Directory.Build.props`의 `TargetFramework`와 `global.json`만 바꾸면 된다.
+  - 이 PC에는 SDK 10도 설치되어 있으므로 `global.json`으로 SDK 9.0.3xx에 고정해 두었다.
+- GUI: **Avalonia 11.3**. zstd: **ZstdSharp.Port**(순수 C# 포팅, 네이티브 DLL 없음). tar: `System.Formats.Tar`(PAX).
+- zstd/tar 외부 CLI를 호출하지 않는다.
+- **UI와 코어를 분리한다.** `WinZstdFirst.Core`는 Avalonia를 참조하지 않는다.
+- 사용자에게 하는 말, 코드 주석, 문서는 **한국어**로 쓴다.
+- 기획에 없어서 임의로 정한 사항은 `docs/DECISIONS.md`에 기록하고 사용자에게 알린다.
 
 ## Commands
 
-Run from the repository root:
-
 ```powershell
-dotnet build WinZstdFirst.sln            # build
-dotnet build WinZstdFirst.sln -c Release # release build
+dotnet build WinZstdFirst.sln
+dotnet test tests\WinZstdFirst.Core.Tests
+dotnet test tests\WinZstdFirst.Core.Tests --filter "FullyQualifiedName~Encrypted_roundtrip"   # 단일 테스트
+dotnet run --project src\WinZstdFirst.App                                                    # 메인 창
+src\WinZstdFirst.App\bin\Debug\net9.0\WinZstdFirst.exe compress-quick "C:\경로\폴더"          # 우클릭 메뉴와 같은 실행
 ```
 
-If an executable is wanted, add `<OutputType>Exe</OutputType>` (or `WinExe` for a WinForms/WPF app, which also needs `-windows` TFM and `UseWindowsForms`/`UseWPF`) to the csproj, then use `dotnet run --project WinZstdFirst`.
+앱 실행 인자: `compress|compress-quick <경로...>`, `extract|extract-quick|open <아카이브>`, `register|unregister`. 동사 없이 경로만 주면 아카이브 1개는 열기, 그 외는 압축 창이 뜬다(`CommandLine.cs`).
 
-No tests exist yet. If a test project is added (e.g. `dotnet new xunit -o WinZstdFirst.Tests` + `dotnet sln add`), run tests with `dotnet test`, and a single test with `dotnet test --filter "FullyQualifiedName~<TestName>"`.
+## 구조
+
+- `src/WinZstdFirst.Core` — UI 없는 라이브러리
+  - `TarZstArchive`: 유일한 진입점(`CompressAsync`/`ExtractAsync`/`ListAsync`/`IsEncrypted`/`VerifyPassword`). 스트림 파이프라인:
+    - 압축: 파일 → `TarWriter` → `CompressionStream`(zstd) → [`EncryptingStream`] → 출력 파일
+    - 해제: 입력 → [`DecryptingStream`] → `DecompressionStream` → `TarReader` → 파일
+  - 오류는 모두 `ArchiveException`(`Kind` + 한국어 메시지)으로 바꿔 던진다. 취소만 `OperationCanceledException`이다. UI는 `ex.Message`를 그대로 보여준다.
+  - 해제 중 파일 충돌은 `ConflictHandler` 콜백으로 UI에 묻는다(작업 스레드에서 호출됨).
+  - `EntryPathSanitizer`: tar 엔트리 이름을 안전한 Windows 상대 경로로 바꾼다(`..` 탈출 차단, 예약 이름, 금지 문자 처리).
+  - `Crypto/`: 자체 암호화 형식 WZE v1(AES-256-GCM 청크 + PBKDF2). 형식 명세는 `EncryptionFormat.cs` 주석에 있다.
+  - `ArchiveNaming`: 빠른 압축/해제 이름 규칙, 복합 확장자(`.tar.zst.wze`), `이름 (2)` 고유 경로.
+- `src/WinZstdFirst.App` — Avalonia UI (exe 이름 `WinZstdFirst.exe`)
+  - `Program.Main`: Avalonia를 시작하기 **전에** `SingleInstanceCollector`(Mutex + 이름 있는 파이프)로 탐색기 다중 선택 프로세스들의 경로를 하나로 모은다.
+  - `Operations`: UI 흐름(빠른 압축/해제 등)을 `ArchiveOperation` 대리자로 정의한다. `ProgressWindow`가 이를 `Task.Run`으로 실행한다. 작업 안의 대화상자는 `OperationContext`가 UI 스레드로 넘겨서 띄운다.
+  - `ShellIntegration`: HKCU 레지스트리에 우클릭 메뉴를 등록/해제한다.
+  - 창: `MainWindow`(홈), `CompressWindow`, `ExtractWindow`, `ExplorerWindow`(내용 보기), `ProgressWindow`, `Views/Dialogs.cs`(코드로 만드는 대화상자)
+- `tests/WinZstdFirst.Core.Tests` — xUnit. 실제 임시 폴더(`TempDir`)로 왕복, 암호화, 손상, 충돌, 악성 엔트리, 긴 경로를 검증한다.
+
+## 주의할 점
+
+- **.NET 9 `TarReader` 버그**: 탐색 불가능한 스트림(zstd)에서 엔트리 데이터를 읽지 않고 다음 엔트리로 넘어가면, 데이터가 1바이트인 경우 헤더 위치가 어긋난다. 그래서 `TarZstArchive`는 다음 엔트리로 가기 전에 항상 `DrainAsync`로 남은 데이터를 직접 읽어 버린다. 이 처리를 지우지 말 것(회귀 테스트: `Skipping_tiny_entries_works`).
+- `TarWriter`는 엔트리 데이터 스트림의 `Length`가 필요하다. 그래서 진행률용 `CountingReadStream`은 Seek/Length를 원본 스트림에 그대로 넘긴다.
+- 무거운 동기 작업(PBKDF2 키 유도 등)은 UI 스레드에서 돌리지 않는다(`Task.Run`).
+- `Progress<T>`는 UI 스레드에서 만들어야 콜백이 UI 스레드로 온다.

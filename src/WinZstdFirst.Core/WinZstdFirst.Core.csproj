@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>WinZstdFirst.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- zstd의 순수 C# 포팅. 네이티브 DLL 없이 프로세스 내에서 동작한다. -->
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WinZstdFirst.Core.Tests" />
+  </ItemGroup>
+
+</Project>

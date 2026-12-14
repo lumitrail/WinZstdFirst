@@ -1,0 +1,10 @@
+<Project>
+  <!-- .NET 10 전환 시 여기의 TargetFramework와 global.json만 바꾸면 된다. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
