@@ -99,7 +99,7 @@ tar.zst에는 표준 암호화가 없다. 자체 형식(WZE v1, `.tar.zst.wze`)�
   - 원문은 `src/WinZstdFirst.App/Licenses/*.txt`이고 exe에 리소스로 들어간다. 파일의 **첫 줄이 목록에 보이는 이름**이고, 파일 이름 앞의 숫자가 순서다.
   - 들어 있는 것: ZstdSharp.Port, Zstandard(ZstdSharp이 옮겨 온 원본), Avalonia(DataGrid 포함), MicroCom, Tmds.DBus, SkiaSharp/HarfBuzzSharp와 그 안의 구성 요소(Skia, HarfBuzz 등), ANGLE, .NET 런타임과 그 안의 구성 요소. 단일 exe에 런타임과 네이티브 DLL이 모두 들어가므로 이들도 고지한다.
   - 원문의 출처: NuGet 패키지 안의 파일(SkiaSharp 2.88.9, ANGLE, .NET 런타임 9.0.23), 패키지에 파일이 없는 것은 각 프로젝트 저장소의 라이선스 파일. **패키지 버전을 올리면 이 파일들도 다시 확인한다**(특히 큰 파일 2개: SkiaSharp와 .NET의 third-party notices).
-  - 임의로 정한 것: ① 버전은 `Directory.Build.props`의 `Version`에 적는다(지금 0.2.1. 전에는 어디에도 없어서 exe 속성에 1.0.0으로 나왔다). 버전을 올릴 때 여기를 고친다. ② 대화상자(주인 창이 있는 창)에는 메뉴 항목을 넣지 않는다. ③ 목록의 이름은 번역하지 않는다(영어).
+  - 임의로 정한 것: ① 버전은 `Directory.Build.props`의 `Version`에 적는다(지금 1.0.0. 전에는 어디에도 없어서 exe 속성에 1.0.0으로 나왔다). 버전을 올릴 때 여기를 고친다. ② 대화상자(주인 창이 있는 창)에는 메뉴 항목을 넣지 않는다. ③ 목록의 이름은 번역하지 않는다(영어).
   - **이 프로그램의 라이선스는 MIT(확정)**. 저장소 루트의 `LICENSE`가 원문이고, 같은 파일이 exe에 들어가 정보 창 목록의 맨 앞에 나온다. 저작권 표시는 `Directory.Build.props`의 `Copyright`(정보 창과 exe 속성에 나온다)이며 `LICENSE`의 줄과 같게 둔다. 임의로 정한 것: 저작권자 이름은 git 사용자 이름 `lumitrail`, 연도는 첫 커밋의 2026.
 - **.NET 10 전환**: 그때 가서 검토한다(확정). 확인할 것: `TarZstArchive.DrainAsync`의 TarReader 버그 우회 코드를 유지해야 하는지, Avalonia 12 전환 여부.
 
