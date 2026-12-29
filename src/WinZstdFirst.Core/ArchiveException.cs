@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using ZstdSharp;
 
 namespace WinZstdFirst.Core;
@@ -15,8 +14,6 @@ public enum ArchiveErrorKind
     DiskFull,
     PathTooLong,
     CorruptArchive,
-    PasswordRequired,
-    InvalidPassword,
     IoError,
 }
 
@@ -53,7 +50,6 @@ public sealed class ArchiveException : Exception
         UnauthorizedAccessException => ArchiveErrorKind.AccessDenied,
         PathTooLongException => ArchiveErrorKind.PathTooLong,
         InvalidDataException or FormatException or EndOfStreamException or ZstdException => ArchiveErrorKind.CorruptArchive,
-        AuthenticationTagMismatchException => ArchiveErrorKind.CorruptArchive,
         IOException io => ClassifyIo(io),
         _ => ArchiveErrorKind.Unknown,
     };
@@ -74,22 +70,20 @@ public sealed class ArchiveException : Exception
 
     private static string BuildMessage(ArchiveErrorKind kind, string? path, Exception? inner)
     {
-        string where = path is null ? "" : $"\n경로: {path}";
-        string detail = inner is null ? "" : $"\n상세: {inner.Message}";
+        string where = path is null ? "" : "\n" + L.T("경로: {0}", path);
+        string detail = inner is null ? "" : "\n" + L.T("상세: {0}", inner.Message);
         string text = kind switch
         {
-            ArchiveErrorKind.SourceNotFound => "원본 파일 또는 폴더를 찾을 수 없습니다.",
-            ArchiveErrorKind.DestinationNotFound => "대상 위치를 찾을 수 없습니다.",
-            ArchiveErrorKind.DestinationExists => "같은 이름의 파일이 이미 있습니다.",
-            ArchiveErrorKind.AccessDenied => "접근이 거부되었습니다. 권한을 확인하세요.",
-            ArchiveErrorKind.FileInUse => "다른 프로그램이 파일을 사용 중입니다.",
-            ArchiveErrorKind.DiskFull => "디스크 공간이 부족합니다.",
-            ArchiveErrorKind.PathTooLong => "경로가 너무 깁니다.",
-            ArchiveErrorKind.CorruptArchive => "압축 파일이 손상되었거나 tar.zst 형식이 아닙니다.",
-            ArchiveErrorKind.PasswordRequired => "암호가 필요한 압축 파일입니다.",
-            ArchiveErrorKind.InvalidPassword => "암호가 올바르지 않습니다.",
-            ArchiveErrorKind.IoError => "입출력 오류가 발생했습니다.",
-            _ => "알 수 없는 오류가 발생했습니다.",
+            ArchiveErrorKind.SourceNotFound => L.T("원본 파일 또는 폴더를 찾을 수 없습니다."),
+            ArchiveErrorKind.DestinationNotFound => L.T("대상 위치를 찾을 수 없습니다."),
+            ArchiveErrorKind.DestinationExists => L.T("같은 이름의 파일이 이미 있습니다."),
+            ArchiveErrorKind.AccessDenied => L.T("접근이 거부되었습니다. 권한을 확인하세요."),
+            ArchiveErrorKind.FileInUse => L.T("다른 프로그램이 파일을 사용 중입니다."),
+            ArchiveErrorKind.DiskFull => L.T("디스크 공간이 부족합니다."),
+            ArchiveErrorKind.PathTooLong => L.T("경로가 너무 깁니다."),
+            ArchiveErrorKind.CorruptArchive => L.T("압축 파일이 손상되었거나 zstd 형식이 아닙니다."),
+            ArchiveErrorKind.IoError => L.T("입출력 오류가 발생했습니다."),
+            _ => L.T("알 수 없는 오류가 발생했습니다."),
         };
         return text + where + detail;
     }

@@ -62,59 +62,90 @@ public class TarZstArchiveTests
         Assert.Equal("standard", await sr.ReadToEndAsync());
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(1000)]
-    [InlineData(5_000_000)]
-    public async Task Encrypted_roundtrip(int size)
-    {
-        using var tmp = new TempDir();
-        string file = tmp.WriteFile("src/x.bin", RandomBytes(size, size));
-        string archive = tmp.Combine("x.tar.zst.wze");
-
-        await TarZstArchive.CompressAsync([file], archive, new CompressOptions { Password = "비밀번호!" });
-        Assert.True(TarZstArchive.IsEncrypted(archive));
-        Assert.True(TarZstArchive.VerifyPassword(archive, "비밀번호!"));
-        Assert.False(TarZstArchive.VerifyPassword(archive, "wrong"));
-
-        await TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"), new ExtractOptions { Password = "비밀번호!" });
-        Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(tmp.Combine("dst", "x.bin")));
-    }
-
     [Fact]
-    public async Task Encrypted_archive_requires_and_checks_password()
-    {
-        using var tmp = new TempDir();
-        string file = tmp.WriteFile("a.txt", "secret");
-        string archive = tmp.Combine("a.tar.zst.wze");
-        await TarZstArchive.CompressAsync([file], archive, new CompressOptions { Password = "pw" });
-
-        var noPw = await Assert.ThrowsAsync<ArchiveException>(() => TarZstArchive.ExtractAsync(archive, tmp.Combine("d1")));
-        Assert.Equal(ArchiveErrorKind.PasswordRequired, noPw.Kind);
-
-        var bad = await Assert.ThrowsAsync<ArchiveException>(() =>
-            TarZstArchive.ExtractAsync(archive, tmp.Combine("d2"), new ExtractOptions { Password = "nope" }));
-        Assert.Equal(ArchiveErrorKind.InvalidPassword, bad.Kind);
-    }
-
-    [Fact]
-    public async Task Truncated_encrypted_archive_is_detected()
+    public async Task Truncated_archive_is_detected()
     {
         using var tmp = new TempDir();
         string file = tmp.WriteFile("a.bin", RandomBytes(1_000_000, 7));
-        string archive = tmp.Combine("a.tar.zst.wze");
-        // 압축이 안 되는 데이터라 레코드가 여러 개 생긴다. 레코드 경계에서 잘라도 검출되어야 한다.
-        await TarZstArchive.CompressAsync([file], archive, new CompressOptions { Password = "pw" });
+        string archive = tmp.Combine("a.tar.zst");
+        await TarZstArchive.CompressAsync([file], archive);
 
         var bytes = File.ReadAllBytes(archive);
-        int recordSize = Crypto.EncryptionFormat.DefaultChunkSize + Crypto.EncryptionFormat.TagSize;
-        File.WriteAllBytes(archive, bytes[..(Crypto.EncryptionFormat.HeaderSize + recordSize * 2)]);
+        File.WriteAllBytes(archive, bytes[..(bytes.Length / 2)]);
 
-        var ex = await Assert.ThrowsAsync<ArchiveException>(() =>
-            TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"), new ExtractOptions { Password = "pw" }));
+        var ex = await Assert.ThrowsAsync<ArchiveException>(() => TarZstArchive.ExtractAsync(archive, tmp.Combine("dst")));
         Assert.Equal(ArchiveErrorKind.CorruptArchive, ex.Kind);
     }
+
+    private static void WritePlainZst(string path, byte[] content)
+    {
+        using var fs = File.Create(path);
+        using var z = new CompressionStream(fs, 3);
+        z.Write(content);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]      // tar 블록(512바이트)보다 작은 경우
+    [InlineData(512)]
+    [InlineData(2_000_000)]
+    public async Task Plain_zst_is_extracted_as_single_file(int size)
+    {
+        using var tmp = new TempDir();
+        byte[] content = RandomBytes(size, size + 1);
+        string archive = tmp.Combine("data.bin.zst");
+        WritePlainZst(archive, content);
+
+        Assert.Equal(ArchiveKind.SingleFile, TarZstArchive.DetectKind(archive));
+
+        var entries = new List<ArchiveEntryInfo>();
+        await foreach (var e in TarZstArchive.ListAsync(archive)) entries.Add(e);
+        var entry = Assert.Single(entries);
+        Assert.Equal("data.bin", entry.Name);
+        Assert.Equal(size, entry.Size);
+
+        var r = await TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"));
+        Assert.Equal(1, r.FileCount);
+        Assert.Equal(size, r.ExtractedBytes);
+        Assert.Equal(content, File.ReadAllBytes(tmp.Combine("dst", "data.bin")));
+    }
+
+    [Fact]
+    public async Task Plain_zst_conflict_and_kind_detection()
+    {
+        using var tmp = new TempDir();
+        string archive = tmp.Combine("note.txt.zst");
+        WritePlainZst(archive, "new"u8.ToArray());
+        string existing = tmp.WriteFile("dst/note.txt", "old");
+
+        // 처리기가 없으면 기본 동작(이름 바꾸기)
+        await TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"));
+        Assert.Equal("old", File.ReadAllText(existing));
+        Assert.Equal("new", File.ReadAllText(tmp.Combine("dst", "note (2).txt")));
+
+        FileConflict? seen = null;
+        await TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"), null, (c, _) =>
+        {
+            seen = c;
+            return ValueTask.FromResult(new ConflictResolution(ConflictAction.Overwrite));
+        });
+        Assert.Equal(-1, seen!.IncomingSize);
+        Assert.Equal("new", File.ReadAllText(existing));
+
+        // 진짜 tar.zst는 tar로 판별된다.
+        string tarZst = tmp.Combine("t.tar.zst");
+        await TarZstArchive.CompressAsync([existing], tarZst);
+        Assert.Equal(ArchiveKind.Tar, TarZstArchive.DetectKind(tarZst));
+    }
+
+    [Theory]
+    [InlineData("data.bin.zst", "data.bin")]
+    [InlineData("data.bin.ZSTD", "data.bin")]
+    [InlineData("data.tar.zst", "data.tar")]
+    [InlineData("data.tzst", "data.tar")]
+    [InlineData("data", "data.out")]
+    public void Single_file_name_rule(string archive, string expected) =>
+        Assert.Equal(expected, ArchiveNaming.GetSingleFileName(archive));
 
     [Fact]
     public async Task Corrupt_or_non_archive_file_reports_corrupt()
@@ -168,7 +199,7 @@ public class TarZstArchiveTests
         var progress = new SyncProgress(p => { if (p.ProcessedBytes > 0) cts.Cancel(); });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            TarZstArchive.CompressAsync([file], archive, null, progress, cts.Token));
+            TarZstArchive.CompressAsync([file], archive, null, null, progress, cts.Token));
         Assert.False(File.Exists(archive));
     }
 
@@ -186,6 +217,60 @@ public class TarZstArchiveTests
             Assert.Equal(1, r.FileCount);
             Assert.Single(r.Skipped);
             Assert.Equal(locked, r.Skipped[0].Path);
+        }
+    }
+
+    [Fact]
+    public async Task Unreadable_handler_can_retry_skip_or_cancel()
+    {
+        using var tmp = new TempDir();
+        tmp.WriteFile("src/a-locked.txt", "locked");
+        tmp.WriteFile("src/b-locked.txt", "locked");
+        tmp.WriteFile("src/c-locked.txt", "locked");
+        tmp.WriteFile("src/ok.txt", "ok");
+        string src = tmp.Combine("src");
+
+        var locks = new Dictionary<string, FileStream>();
+        foreach (var name in new[] { "a-locked.txt", "b-locked.txt", "c-locked.txt" })
+        {
+            string path = Path.Combine(src, name);
+            locks[path] = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+
+        try
+        {
+            // a: 잠금을 풀고 다시 시도 → 포함된다. b: "모두 건너뛰기" → c는 묻지 않고 건너뛴다.
+            var asked = new List<string>();
+            UnreadableHandler handler = (item, _) =>
+            {
+                asked.Add(Path.GetFileName(item.Path));
+                if (item.Path.EndsWith("a-locked.txt"))
+                {
+                    locks[item.Path].Dispose();
+                    return ValueTask.FromResult(new UnreadableResolution(UnreadableAction.Retry));
+                }
+                return ValueTask.FromResult(new UnreadableResolution(UnreadableAction.Skip, ApplyToAll: true));
+            };
+
+            var r = await TarZstArchive.CompressAsync([src], tmp.Combine("o.tar.zst"), null, handler);
+            Assert.Equal(["a-locked.txt", "b-locked.txt"], asked);
+            Assert.Equal(2, r.FileCount);
+            Assert.Equal(2, r.Skipped.Count);
+
+            // 취소를 고르면 작업이 취소되고 만들던 파일은 남지 않는다.
+            string cancelled = tmp.Combine("cancelled.tar.zst");
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => TarZstArchive.CompressAsync([src], cancelled, null,
+                (_, _) => ValueTask.FromResult(new UnreadableResolution(UnreadableAction.Cancel))));
+            Assert.False(File.Exists(cancelled));
+
+            // 처리기가 없고 계속하지 않는 설정이면 실패한다.
+            var ex = await Assert.ThrowsAsync<ArchiveException>(() => TarZstArchive.CompressAsync([src],
+                tmp.Combine("fail.tar.zst"), new CompressOptions { ContinueOnUnreadableFile = false }));
+            Assert.Equal(ArchiveErrorKind.FileInUse, ex.Kind);
+        }
+        finally
+        {
+            foreach (var l in locks.Values) l.Dispose();
         }
     }
 

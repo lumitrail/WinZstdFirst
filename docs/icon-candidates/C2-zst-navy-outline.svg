@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="256" height="256">
+  <!-- C2: C1과 같되 테두리를 검정 대신 짙은 남색으로, 조금 굵게 -->
+  <polygon points="46,6 74,6 60,24" fill="#2A2470"/>
+  <polygon points="46,114 74,114 60,96" fill="#2A2470"/>
+  <rect x="12" y="28" width="96" height="20" rx="10" fill="#3B9BF5"/>
+  <rect x="12" y="50" width="96" height="20" rx="10" fill="#5B74EE"/>
+  <rect x="12" y="72" width="96" height="20" rx="10" fill="#7B4FE0"/>
+  <text x="60" y="75" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="42"
+        fill="#FFFFFF" stroke="#2A2470" stroke-width="3" paint-order="stroke" stroke-linejoin="round">ZST</text>
+</svg>

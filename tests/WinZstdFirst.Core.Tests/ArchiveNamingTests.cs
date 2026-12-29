@@ -6,7 +6,6 @@ public class ArchiveNamingTests
     [InlineData(@"C:\x\data.tar.zst", "data")]
     [InlineData(@"C:\x\data.TAR.ZST", "data")]
     [InlineData(@"C:\x\data.tzst", "data")]
-    [InlineData(@"C:\x\data.tar.zst.wze", "data")]
     [InlineData(@"C:\x\data.v1.tar.zst", "data.v1")]
     [InlineData(@"C:\x\data.zst", "data")]
     public void Base_name_strips_archive_extension(string path, string expected) =>
@@ -24,10 +23,9 @@ public class ArchiveNamingTests
         string file2 = tmp.WriteFile("parent/other.txt", "y");
         Directory.CreateDirectory(tmp.Combine("parent", "Photos"));
 
-        Assert.Equal(tmp.Combine("parent", "report.tar.zst"), ArchiveNaming.GetQuickArchivePath([file], false));
-        Assert.Equal(tmp.Combine("parent", "Photos.tar.zst"), ArchiveNaming.GetQuickArchivePath([tmp.Combine("parent", "Photos")], false));
-        Assert.Equal(tmp.Combine("parent", "parent.tar.zst"), ArchiveNaming.GetQuickArchivePath([file, file2], false));
-        Assert.Equal(tmp.Combine("parent", "report.tar.zst.wze"), ArchiveNaming.GetQuickArchivePath([file], true));
+        Assert.Equal(tmp.Combine("parent", "report.tar.zst"), ArchiveNaming.GetQuickArchivePath([file]));
+        Assert.Equal(tmp.Combine("parent", "Photos.tar.zst"), ArchiveNaming.GetQuickArchivePath([tmp.Combine("parent", "Photos")]));
+        Assert.Equal(tmp.Combine("parent", "parent.tar.zst"), ArchiveNaming.GetQuickArchivePath([file, file2]));
     }
 
     [Fact]

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="256" height="256">
+  <!-- C3: 가운데 층을 넓혀 글자를 그 안에 넣음. 테두리 없음 -->
+  <polygon points="46,4 74,4 60,20" fill="#2A2470"/>
+  <polygon points="46,116 74,116 60,100" fill="#2A2470"/>
+  <rect x="16" y="24" width="88" height="14" rx="7" fill="#3B9BF5"/>
+  <rect x="6" y="41" width="108" height="38" rx="12" fill="#5B5FE9"/>
+  <rect x="16" y="82" width="88" height="14" rx="7" fill="#7B4FE0"/>
+  <text x="60" y="72" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="34"
+        fill="#FFFFFF">ZST</text>
+</svg>

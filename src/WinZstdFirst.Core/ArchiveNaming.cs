@@ -5,20 +5,30 @@ public static class ArchiveNaming
 {
     public const string Extension = ".tar.zst";
 
-    /// <summary>암호화된 아카이브 확장자. 다른 zstd 도구가 평문 zstd로 오인하지 않도록 따로 둔다.</summary>
-    public const string EncryptedExtension = ".tar.zst.wze";
-
-    // 긴 것부터 검사해야 ".tar.zst.wze"가 ".wze"보다 먼저 잡힌다.
+    // 긴 것부터 검사해야 ".tar.zst"가 ".zst"보다 먼저 잡힌다.
     private static readonly string[] KnownExtensions =
     [
-        ".tar.zst.wze",
-        ".tzst.wze",
         ".tar.zst",
         ".tar.zstd",
         ".tzst",
-        ".wze",
+        ".zstd",
         ".zst",
     ];
+
+    /// <summary>
+    /// 일반 .zst(tar 아님)를 풀었을 때의 파일 이름. 안에 이름이 없으므로 압축 파일 이름에서 만든다.
+    /// "data.bin.zst" → "data.bin", "data.tar.zst"/"data.tzst" → "data.tar", 그 외 → 이름 뒤에 ".out".
+    /// </summary>
+    public static string GetSingleFileName(string archivePath)
+    {
+        string name = Path.GetFileName(archivePath);
+        foreach (var ext in new[] { ".zstd", ".zst" })
+            if (name.Length > ext.Length && name.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
+                return name[..^ext.Length];
+        if (name.Length > 5 && name.EndsWith(".tzst", StringComparison.OrdinalIgnoreCase))
+            return name[..^5] + ".tar";
+        return name + ".out";
+    }
 
     public static bool IsArchivePath(string path) => GetArchiveExtension(path) is not null;
 
@@ -56,7 +66,7 @@ public static class ArchiveNaming
     /// 빠른 압축 시 출력 경로.
     /// 대상 1개면 그 파일(확장자 제외)/폴더 이름, 여러 개면 상위 폴더 이름. 출력 위치는 원본이 있는 폴더.
     /// </summary>
-    public static string GetQuickArchivePath(IReadOnlyList<string> sources, bool encrypted)
+    public static string GetQuickArchivePath(IReadOnlyList<string> sources)
     {
         if (sources.Count == 0) throw new ArgumentException("압축 대상이 없습니다.", nameof(sources));
 
@@ -84,7 +94,7 @@ public static class ArchiveNaming
             baseName = root.TrimEnd(':', '\\', '/') is { Length: > 0 } drive ? drive : "archive";
         }
 
-        return Path.Combine(parent, baseName + (encrypted ? EncryptedExtension : Extension));
+        return Path.Combine(parent, baseName + Extension);
     }
 
     /// <summary>이미 존재하면 "name (2).tar.zst", "name (3).tar.zst" ... 처럼 비어 있는 경로를 찾는다.</summary>

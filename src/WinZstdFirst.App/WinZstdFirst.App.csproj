@@ -2,9 +2,13 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <!-- Windows 알림(WinRT API)을 쓰려고 Windows 전용 대상으로 둔다. 앞부분은 Directory.Build.props의 값을 따른다. -->
+    <TargetFramework>$(TargetFramework)-windows10.0.17763.0</TargetFramework>
     <AssemblyName>WinZstdFirst</AssemblyName>
     <RootNamespace>WinZstdFirst.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 아이콘은 tools\make-icon.ps1로 다시 만들 수 있다. -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <!-- 뷰는 코드 비하인드 위주라 리플렉션 바인딩을 기본으로 쓴다. -->
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
@@ -15,6 +19,12 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+    <!-- 번역 파일. exe 안에 리소스로 들어간다(Lang\en.json → WinZstdFirst.App.Lang.en.json). -->
+    <EmbeddedResource Include="Lang\*.json" />
   </ItemGroup>
 
   <ItemGroup>

@@ -52,7 +52,7 @@ internal sealed record StartupCommand(Verb Verb, IReadOnlyList<string> Paths, st
 
         bool needsPaths = verb is not (Verb.Register or Verb.Unregister);
         if (needsPaths && rest.Length == 0)
-            return Home with { Message = $"'{first}' 명령에 경로가 없습니다." };
+            return Home with { Message = L.T("'{0}' 명령에 경로가 없습니다.", first) };
 
         return new(verb.Value, rest);
     }

@@ -13,6 +13,7 @@ Windows에서 `.tar.zst`를 **임시 파일 없이 메모리 스트림만으로*
 - GUI: **Avalonia 11.3**. zstd: **ZstdSharp.Port**(순수 C# 포팅, 네이티브 DLL 없음). tar: `System.Formats.Tar`(PAX).
 - zstd/tar 외부 CLI를 호출하지 않는다.
 - **UI와 코어를 분리한다.** `WinZstdFirst.Core`는 Avalonia를 참조하지 않는다.
+- `WinZstdFirst.App`만 Windows 전용 대상(`net9.0-windows10.0.17763.0`)이다(Windows 알림 API). csproj가 `Directory.Build.props`의 값 뒤에 `-windows...`를 붙이므로 .NET 10 전환 방법은 그대로다.
 - 사용자에게 하는 말, 코드 주석, 문서는 **한국어**로 쓴다.
 - 기획에 없어서 임의로 정한 사항은 `docs/DECISIONS.md`에 기록하고 사용자에게 알린다.
 
@@ -21,9 +22,11 @@ Windows에서 `.tar.zst`를 **임시 파일 없이 메모리 스트림만으로*
 ```powershell
 dotnet build WinZstdFirst.sln
 dotnet test tests\WinZstdFirst.Core.Tests
-dotnet test tests\WinZstdFirst.Core.Tests --filter "FullyQualifiedName~Encrypted_roundtrip"   # 단일 테스트
+dotnet test tests\WinZstdFirst.Core.Tests --filter "FullyQualifiedName~Skipping_tiny_entries"   # 단일 테스트
 dotnet run --project src\WinZstdFirst.App                                                    # 메인 창
-src\WinZstdFirst.App\bin\Debug\net9.0\WinZstdFirst.exe compress-quick "C:\경로\폴더"          # 우클릭 메뉴와 같은 실행
+dotnet publish src\WinZstdFirst.App -p:PublishProfile=SingleExe                              # 단일 exe → publish\WinZstdFirst.exe
+pwsh tools\check-lang.ps1                                                                    # 번역 누락 검사
+src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compress-quick "C:\경로\폴더"          # 우클릭 메뉴와 같은 실행
 ```
 
 앱 실행 인자: `compress|compress-quick <경로...>`, `extract|extract-quick|open <아카이브>`, `register|unregister`. 동사 없이 경로만 주면 아카이브 1개는 열기, 그 외는 압축 창이 뜬다(`CommandLine.cs`).
@@ -31,24 +34,28 @@ src\WinZstdFirst.App\bin\Debug\net9.0\WinZstdFirst.exe compress-quick "C:\경로
 ## 구조
 
 - `src/WinZstdFirst.Core` — UI 없는 라이브러리
-  - `TarZstArchive`: 유일한 진입점(`CompressAsync`/`ExtractAsync`/`ListAsync`/`IsEncrypted`/`VerifyPassword`). 스트림 파이프라인:
-    - 압축: 파일 → `TarWriter` → `CompressionStream`(zstd) → [`EncryptingStream`] → 출력 파일
-    - 해제: 입력 → [`DecryptingStream`] → `DecompressionStream` → `TarReader` → 파일
+  - `TarZstArchive`: 유일한 진입점(`CompressAsync`/`ExtractAsync`/`ListAsync`). 스트림 파이프라인:
+    - 압축: 파일 → `TarWriter` → `CompressionStream`(zstd) → 출력 파일
+    - 해제: 입력 → `DecompressionStream` → `TarReader` → 파일
   - 오류는 모두 `ArchiveException`(`Kind` + 한국어 메시지)으로 바꿔 던진다. 취소만 `OperationCanceledException`이다. UI는 `ex.Message`를 그대로 보여준다.
-  - 해제 중 파일 충돌은 `ConflictHandler` 콜백으로 UI에 묻는다(작업 스레드에서 호출됨).
+  - 해제 중 파일 충돌은 `ConflictHandler`, 압축 중 읽을 수 없는 파일은 `UnreadableHandler` 콜백으로 UI에 묻는다(작업 스레드에서 호출됨).
   - `EntryPathSanitizer`: tar 엔트리 이름을 안전한 Windows 상대 경로로 바꾼다(`..` 탈출 차단, 예약 이름, 금지 문자 처리).
-  - `Crypto/`: 자체 암호화 형식 WZE v1(AES-256-GCM 청크 + PBKDF2). 형식 명세는 `EncryptionFormat.cs` 주석에 있다.
-  - `ArchiveNaming`: 빠른 압축/해제 이름 규칙, 복합 확장자(`.tar.zst.wze`), `이름 (2)` 고유 경로.
+  - 일반 `.zst`(tar 아님)도 푼다. `OpenDecompressed`가 앞 512바이트로 tar인지 판별하고(`LooksLikeTar`), 읽은 부분은 `PrefixStream`으로 다시 붙인다. `DetectKind`로 밖에서도 물을 수 있다.
+  - `ArchiveNaming`: 빠른 압축/해제 이름 규칙, 복합 확장자(`.tar.zst`), `이름 (2)` 고유 경로.
 - `src/WinZstdFirst.App` — Avalonia UI (exe 이름 `WinZstdFirst.exe`)
   - `Program.Main`: Avalonia를 시작하기 **전에** `SingleInstanceCollector`(Mutex + 이름 있는 파이프)로 탐색기 다중 선택 프로세스들의 경로를 하나로 모은다.
   - `Operations`: UI 흐름(빠른 압축/해제 등)을 `ArchiveOperation` 대리자로 정의한다. `ProgressWindow`가 이를 `Task.Run`으로 실행한다. 작업 안의 대화상자는 `OperationContext`가 UI 스레드로 넘겨서 띄운다.
-  - `ShellIntegration`: HKCU 레지스트리에 우클릭 메뉴를 등록/해제한다.
+  - `ShellIntegration`: HKCU 레지스트리에 우클릭 메뉴를 등록/해제한다. COM 셸 확장으로 바꾸는 설계안은 `docs/SHELL-EXTENSION-DESIGN.md`.
+  - `Notifier`: 진행 창이 자동으로 닫힐 때 띄우는 Windows 알림. 'CPU 양보' 선택은 저장하지 않는다(작업마다 꺼진 상태로 시작).
+  - 다국어: 사용자에게 보이는 문자열은 한국어 원문을 키로 `L.T("...")`(코드, `WinZstdFirst.Core.L`) 또는 `{l:T '...'}`(XAML)로 쓴다. 번역은 `Lang/<언어>.json`이 exe에 리소스로 들어가고 `Localization.Initialize()`가 읽는다. 문자열을 추가·수정하면 `Lang/en.json`도 고치고 `pwsh tools\check-lang.ps1`로 검사한다. 보간 문자열 대신 `L.T("… {0}", 값)`을 쓴다.
+  - 아이콘: `Assets/app.ico`는 `tools/make-icon.ps1`로 만든다(BOM 있는 UTF-8로 저장해야 Windows PowerShell에서 돈다).
   - 창: `MainWindow`(홈), `CompressWindow`, `ExtractWindow`, `ExplorerWindow`(내용 보기), `ProgressWindow`, `Views/Dialogs.cs`(코드로 만드는 대화상자)
-- `tests/WinZstdFirst.Core.Tests` — xUnit. 실제 임시 폴더(`TempDir`)로 왕복, 암호화, 손상, 충돌, 악성 엔트리, 긴 경로를 검증한다.
+- `tests/WinZstdFirst.Core.Tests` — xUnit. 실제 임시 폴더(`TempDir`)로 왕복, 일반 .zst, 손상, 충돌, 읽을 수 없는 파일, 악성 엔트리, 긴 경로를 검증한다.
 
 ## 주의할 점
 
 - **.NET 9 `TarReader` 버그**: 탐색 불가능한 스트림(zstd)에서 엔트리 데이터를 읽지 않고 다음 엔트리로 넘어가면, 데이터가 1바이트인 경우 헤더 위치가 어긋난다. 그래서 `TarZstArchive`는 다음 엔트리로 가기 전에 항상 `DrainAsync`로 남은 데이터를 직접 읽어 버린다. 이 처리를 지우지 말 것(회귀 테스트: `Skipping_tiny_entries_works`).
 - `TarWriter`는 엔트리 데이터 스트림의 `Length`가 필요하다. 그래서 진행률용 `CountingReadStream`은 Seek/Length를 원본 스트림에 그대로 넘긴다.
-- 무거운 동기 작업(PBKDF2 키 유도 등)은 UI 스레드에서 돌리지 않는다(`Task.Run`).
+- 무거운 동기 작업(파일 목록 수집 등)은 UI 스레드에서 돌리지 않는다(`Task.Run`).
+- **암호화는 범위 밖이다.** tar.zst 표준에 암호화가 생기기 전까지 기획하지 않는다(자체 형식 WZE는 삭제했다).
 - `Progress<T>`는 UI 스레드에서 만들어야 콜백이 UI 스레드로 온다.

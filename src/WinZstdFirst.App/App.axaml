@@ -8,6 +8,7 @@
 
     <Style Selector=":is(Window)">
       <Setter Property="FontFamily" Value="Segoe UI, Malgun Gothic" />
+      <Setter Property="Icon" Value="/Assets/app.ico" />
     </Style>
     <Style Selector="TextBlock.hint">
       <Setter Property="Opacity" Value="0.7" />

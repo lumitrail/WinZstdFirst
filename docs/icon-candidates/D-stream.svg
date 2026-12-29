@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="256" height="256">
+  <!-- D: 스트림이 흐르는 문서 (보라) — "임시 파일 없이 스트림으로" -->
+  <path d="M36 8 H70 L96 34 V102 a10 10 0 0 1 -10 10 H36 a10 10 0 0 1 -10 -10 V18 a10 10 0 0 1 10 -10 Z" fill="#7160E8"/>
+  <path d="M70 8 L96 34 H76 a6 6 0 0 1 -6 -6 Z" fill="#B4A7F5"/>
+  <path d="M38 56 q11 -11 22 0 t22 0" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+  <path d="M38 74 q11 -11 22 0 t22 0" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+  <path d="M38 92 q11 -11 22 0" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="256" height="256">
+  <!-- B: Z(zstd) 리본 타일 (청록) -->
+  <rect x="10" y="10" width="100" height="100" rx="24" fill="#038387"/>
+  <polygon points="88,44 52,76 32,76 68,44" fill="#8FE3DA"/>
+  <rect x="30" y="32" width="60" height="14" rx="4" fill="#FFFFFF"/>
+  <rect x="30" y="74" width="60" height="14" rx="4" fill="#FFFFFF"/>
+</svg>

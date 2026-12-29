@@ -27,6 +27,36 @@ public partial class ProgressWindow : Window
         _autoCloseOnCleanSuccess = autoCloseOnCleanSuccess;
         Opened += async (_, _) => await RunAsync();
         Closing += OnClosing;
+
+        // 선택은 저장하지 않는다. 창을 열 때마다 꺼진 상태로 시작한다.
+        YieldBox.IsCheckedChanged += (_, _) =>
+        {
+            if (_running) SetYield(YieldBox.IsChecked == true);
+        };
+    }
+
+    // 우선순위는 프로세스 단위라서, 한 프로세스에 진행 창이 여러 개면 하나라도 양보 중일 때 낮춘다.
+    private static int s_yieldingWindows;
+    private bool _yielding;
+
+    /// <summary>
+    /// CPU 양보: 프로세스 우선순위를 "보통 이하"로 내린다. zstd 작업 스레드도 함께 낮아진다.
+    /// 스레드 수는 압축을 시작한 뒤에는 바꿀 수 없지만, 우선순위는 작업 중에도 바꿀 수 있다.
+    /// </summary>
+    private void SetYield(bool on)
+    {
+        if (on == _yielding) return;
+        _yielding = on;
+        s_yieldingWindows += on ? 1 : -1;
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            process.PriorityClass = s_yieldingWindows > 0 ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal;
+        }
+        catch
+        {
+            // 우선순위를 못 바꿔도 작업은 계속한다.
+        }
     }
 
     private async Task RunAsync()
@@ -34,6 +64,7 @@ public partial class ProgressWindow : Window
         if (_operation is null) return;
         _running = true;
         _elapsed.Start();
+        SetYield(YieldBox.IsChecked == true);
 
         // Progress<T>는 생성된 스레드(UI)의 동기화 컨텍스트로 콜백한다.
         var progress = new Progress<ArchiveProgress>(OnProgress);
@@ -41,27 +72,29 @@ public partial class ProgressWindow : Window
 
         try
         {
-            // 작업 본문(암호 키 유도 등 무거운 동기 코드 포함)이 UI를 막지 않도록 스레드 풀에서 돌린다.
+            // 작업 본문(파일 목록 수집 등 무거운 동기 코드 포함)이 UI를 막지 않도록 스레드 풀에서 돌린다.
             var outcome = await Task.Run(() => _operation(context));
             if (outcome is null) _closeRequested = true; // 시작 전에 사용자가 취소
             else ShowOutcome(outcome);
         }
         catch (OperationCanceledException)
         {
-            ShowFinal("취소됨", "작업을 취소했습니다. 만들던 파일은 삭제했습니다.", [], isError: false);
+            ShowFinal(L.T("취소됨"), L.T("작업을 취소했습니다. 만들던 파일은 삭제했습니다."), [], isError: false);
         }
         catch (ArchiveException ex)
         {
-            ShowFinal("실패", ex.Message, [], isError: true);
+            ShowFinal(L.T("실패"), ex.Message, [], isError: true);
         }
         catch (Exception ex)
         {
-            ShowFinal("예상치 못한 오류", ex.Message, [ex.ToString()], isError: true);
+            ShowFinal(L.T("예상치 못한 오류"), ex.Message, [ex.ToString()], isError: true);
         }
         finally
         {
             _running = false;
             _elapsed.Stop();
+            SetYield(false);
+            YieldBox.IsVisible = false;
         }
 
         if (_closeRequested) Close();
@@ -80,7 +113,7 @@ public partial class ProgressWindow : Window
         string speed = seconds > 0.5 ? $" · {Format.Bytes((long)(p.ProcessedBytes / seconds))}/s" : "";
         string remaining = "";
         if (seconds > 2 && p.Fraction is > 0.01 and < 1)
-            remaining = $" · 남은 시간 약 {Format.Duration(TimeSpan.FromSeconds(seconds / p.Fraction - seconds))}";
+            remaining = " · " + L.T("남은 시간 약 {0}", Format.Duration(TimeSpan.FromSeconds(seconds / p.Fraction - seconds)));
         StatsText.Text = $"{Format.Bytes(p.ProcessedBytes)} / {Format.Bytes(p.TotalBytes)}{speed}{remaining}";
     }
 
@@ -92,6 +125,11 @@ public partial class ProgressWindow : Window
         if (_autoCloseOnCleanSuccess && outcome.Details.Count == 0)
         {
             _closeRequested = true; // RunAsync 끝에서 닫는다(실행 중엔 OnClosing이 닫기를 막으므로).
+
+            // 창이 말없이 사라지므로 결과는 Windows 알림으로 알려준다. 누르면 결과가 있는 폴더가 열린다.
+            string? folder = _revealPath is null ? null
+                : _revealSelectsFile ? Path.GetDirectoryName(_revealPath) : _revealPath;
+            Notifier.Show(outcome.Title, outcome.Summary, folder);
             return;
         }
         ShowFinal(outcome.Title, outcome.Summary, outcome.Details, isError: false);
@@ -113,7 +151,7 @@ public partial class ProgressWindow : Window
         }
         CancelButton.IsVisible = false;
         CloseButton.IsVisible = true;
-        if (isError) Title = "WinZstdFirst - 오류";
+        if (isError) Title = "WinZstdFirst - " + L.T("오류");
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
@@ -130,7 +168,7 @@ public partial class ProgressWindow : Window
     private void OnCancel(object? sender, RoutedEventArgs e)
     {
         CancelButton.IsEnabled = false;
-        HeaderText.Text = "취소하는 중...";
+        HeaderText.Text = L.T("취소하는 중...");
         _cts.Cancel();
     }
 

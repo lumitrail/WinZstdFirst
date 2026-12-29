@@ -1,4 +1,5 @@
 using System.Globalization;
+using WinZstdFirst.Core;
 
 namespace WinZstdFirst.App;
 
@@ -22,7 +23,7 @@ internal static class Format
     public static string Date(DateTime utc) => Date(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)));
 
     public static string Duration(TimeSpan t) =>
-        t.TotalHours >= 1 ? $"{(int)t.TotalHours}시간 {t.Minutes}분"
-        : t.TotalMinutes >= 1 ? $"{t.Minutes}분 {t.Seconds}초"
-        : $"{Math.Max(1, (int)Math.Ceiling(t.TotalSeconds))}초";
+        t.TotalHours >= 1 ? L.T("{0}시간 {1}분", (int)t.TotalHours, t.Minutes)
+        : t.TotalMinutes >= 1 ? L.T("{0}분 {1}초", t.Minutes, t.Seconds)
+        : L.T("{0}초", Math.Max(1, (int)Math.Ceiling(t.TotalSeconds)));
 }

@@ -19,7 +19,7 @@ public partial class CompressWindow : Window
     {
         InitializeComponent();
         SourceList.ItemsSource = _sources;
-        MultiThreadBox.Content = $"멀티스레드 압축 (논리 코어 {Environment.ProcessorCount}개)";
+        MultiThreadBox.Content = L.T("멀티스레드 압축 (논리 코어 {0}개)", Environment.ProcessorCount);
 
         LevelSlider.PropertyChanged += (_, e) =>
         {
@@ -27,11 +27,6 @@ public partial class CompressWindow : Window
         };
         UpdateLevelText();
 
-        EncryptBox.IsCheckedChanged += (_, _) =>
-        {
-            PasswordPanel.IsEnabled = EncryptBox.IsChecked == true;
-            SwapOutputExtension();
-        };
         OutputBox.TextChanged += (_, _) =>
         {
             if (!_settingOutput) _outputEdited = true;
@@ -40,18 +35,16 @@ public partial class CompressWindow : Window
         AddSources(sources);
     }
 
-    private bool Encrypt => EncryptBox.IsChecked == true;
-
     private void UpdateLevelText()
     {
         int level = (int)LevelSlider.Value;
         string label = level switch
         {
-            <= 2 => "빠름",
-            <= 5 => "기본",
-            <= 12 => "높음",
-            <= 18 => "매우 높음",
-            _ => "최대 (느림)",
+            <= 2 => L.T("빠름"),
+            <= 5 => L.T("기본"),
+            <= 12 => L.T("높음"),
+            <= 18 => L.T("매우 높음"),
+            _ => L.T("최대 (느림)"),
         };
         LevelText.Text = $"{level} · {label}";
     }
@@ -66,7 +59,7 @@ public partial class CompressWindow : Window
     private void UpdateDefaultOutput()
     {
         if (_outputEdited || _sources.Count == 0) return;
-        SetOutput(ArchiveNaming.GetQuickArchivePath(_sources, Encrypt));
+        SetOutput(ArchiveNaming.GetQuickArchivePath(_sources));
     }
 
     private void SetOutput(string path)
@@ -76,23 +69,11 @@ public partial class CompressWindow : Window
         _settingOutput = false;
     }
 
-    /// <summary>암호화 여부에 맞게 출력 확장자를 .tar.zst ↔ .tar.zst.wze 로 바꾼다.</summary>
-    private void SwapOutputExtension()
-    {
-        string? text = OutputBox.Text;
-        if (string.IsNullOrWhiteSpace(text)) return;
-        string? ext = ArchiveNaming.GetArchiveExtension(text);
-        string stem = ext is null ? text : text[..^ext.Length];
-        bool keepEdited = _outputEdited;
-        SetOutput(stem + (Encrypt ? ArchiveNaming.EncryptedExtension : ArchiveNaming.Extension));
-        _outputEdited = keepEdited;
-    }
-
     private async void OnAddFiles(object? sender, RoutedEventArgs e)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "압축할 파일 선택",
+            Title = L.T("압축할 파일 선택"),
             AllowMultiple = true,
         });
         AddSources(files.Select(f => f.TryGetLocalPath()).OfType<string>());
@@ -102,7 +83,7 @@ public partial class CompressWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "압축할 폴더 선택",
+            Title = L.T("압축할 폴더 선택"),
             AllowMultiple = true,
         });
         AddSources(folders.Select(f => f.TryGetLocalPath()).OfType<string>());
@@ -123,19 +104,19 @@ public partial class CompressWindow : Window
 
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "압축 파일 저장 위치",
+            Title = L.T("압축 파일 저장 위치"),
             SuggestedFileName = string.IsNullOrWhiteSpace(current) ? null : Path.GetFileName(current),
             SuggestedStartLocation = startFolder,
             ShowOverwritePrompt = false, // 덮어쓰기 확인은 압축 시작 시 직접 한다.
             FileTypeChoices =
             [
-                new FilePickerFileType("tar.zst 압축 파일") { Patterns = [Encrypt ? "*.tar.zst.wze" : "*.tar.zst"] },
+                new FilePickerFileType(L.T("tar.zst 압축 파일")) { Patterns = ["*.tar.zst"] },
             ],
         });
         if (file?.TryGetLocalPath() is { } path)
         {
             if (ArchiveNaming.GetArchiveExtension(path) is null)
-                path += Encrypt ? ArchiveNaming.EncryptedExtension : ArchiveNaming.Extension;
+                path += ArchiveNaming.Extension;
             OutputBox.Text = path; // 사용자가 고른 경로 → _outputEdited = true
         }
     }
@@ -144,14 +125,14 @@ public partial class CompressWindow : Window
     {
         if (_sources.Count == 0)
         {
-            await Dialogs.ShowMessageAsync(this, "압축", "압축할 항목을 추가하세요.");
+            await Dialogs.ShowMessageAsync(this, L.T("압축"), L.T("압축할 항목을 추가하세요."));
             return;
         }
 
         string output = (OutputBox.Text ?? "").Trim().Trim('"');
         if (output.Length == 0)
         {
-            await Dialogs.ShowMessageAsync(this, "압축", "저장 위치를 지정하세요.");
+            await Dialogs.ShowMessageAsync(this, L.T("압축"), L.T("저장 위치를 지정하세요."));
             return;
         }
 
@@ -161,42 +142,26 @@ public partial class CompressWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            await Dialogs.ShowMessageAsync(this, "압축", $"저장 경로가 올바르지 않습니다.\n{ex.Message}");
+            await Dialogs.ShowMessageAsync(this, L.T("압축"), L.T("저장 경로가 올바르지 않습니다.") + "\n" + ex.Message);
             return;
         }
 
         if (Path.GetDirectoryName(output) is not { } outDir || !Directory.Exists(outDir))
         {
-            await Dialogs.ShowMessageAsync(this, "압축", $"저장할 폴더가 없습니다.\n{Path.GetDirectoryName(output)}");
+            await Dialogs.ShowMessageAsync(this, L.T("압축"), L.T("저장할 폴더가 없습니다.") + "\n" + Path.GetDirectoryName(output));
             return;
-        }
-
-        string? password = null;
-        if (Encrypt)
-        {
-            password = PasswordBox.Text ?? "";
-            if (password.Length == 0)
-            {
-                await Dialogs.ShowMessageAsync(this, "압축", "암호를 입력하세요.");
-                return;
-            }
-            if (password != PasswordConfirmBox.Text)
-            {
-                await Dialogs.ShowMessageAsync(this, "압축", "암호와 암호 확인이 일치하지 않습니다.");
-                return;
-            }
         }
 
         bool overwrite = false;
         if (Directory.Exists(output))
         {
-            await Dialogs.ShowMessageAsync(this, "압축", $"같은 이름의 폴더가 있습니다. 다른 이름을 지정하세요.\n{output}");
+            await Dialogs.ShowMessageAsync(this, L.T("압축"), L.T("같은 이름의 폴더가 있습니다. 다른 이름을 지정하세요.") + "\n" + output);
             return;
         }
         if (File.Exists(output))
         {
-            int? choice = await Dialogs.ChooseAsync(this, "같은 이름의 파일이 있습니다",
-                $"{output}\n\n어떻게 할까요?", "새 이름으로 저장", "덮어쓰기", "취소");
+            int? choice = await Dialogs.ChooseAsync(this, L.T("같은 이름의 파일이 있습니다"),
+                $"{output}\n\n" + L.T("어떻게 할까요?"), L.T("새 이름으로 저장"), L.T("덮어쓰기"), L.T("취소"));
             if (choice == 0) output = ArchiveNaming.GetUniquePath(output);
             else if (choice == 1) overwrite = true;
             else return;
@@ -206,12 +171,13 @@ public partial class CompressWindow : Window
         {
             Level = (int)LevelSlider.Value,
             Threads = MultiThreadBox.IsChecked == true ? null : 0,
-            Password = password,
-            ContinueOnUnreadableFile = SkipUnreadableBox.IsChecked == true,
+            // 0: 매번 묻기, 1: 모두 건너뛰기, 2: 압축 중단
+            ContinueOnUnreadableFile = UnreadableCombo.SelectedIndex != 2,
             Overwrite = overwrite,
         };
+        bool ask = UnreadableCombo.SelectedIndex == 0;
 
-        new ProgressWindow(Operations.Compress(_sources.ToList(), output, options), autoCloseOnCleanSuccess: false).Show();
+        new ProgressWindow(Operations.Compress(_sources.ToList(), output, options, ask), autoCloseOnCleanSuccess: false).Show();
         Close();
     }
 

@@ -24,11 +24,23 @@ internal sealed class OperationContext(Window owner, IProgress<ArchiveProgress> 
     public Task<int?> ChooseAsync(string title, string message, params string[] buttons) =>
         Dispatcher.UIThread.InvokeAsync(() => Dialogs.ChooseAsync(owner, title, message, buttons));
 
-    public Task<string?> PromptPasswordAsync(string title, string message) =>
-        Dispatcher.UIThread.InvokeAsync(() => Dialogs.PromptPasswordAsync(owner, title, message));
-
     public ConflictHandler ConflictHandler => (conflict, _) =>
         new ValueTask<ConflictResolution>(Dispatcher.UIThread.InvokeAsync(() => Dialogs.ShowConflictAsync(owner, conflict)));
+
+    /// <summary>압축 중 읽을 수 없는 파일/폴더를 만나면 사용자에게 묻는다. 창을 닫으면 작업 취소.</summary>
+    public UnreadableHandler UnreadableHandler => async (item, _) =>
+    {
+        string what = item.IsDirectory ? L.T("폴더를 읽을 수 없습니다") : L.T("파일을 읽을 수 없습니다");
+        int? choice = await ChooseAsync(what, $"{item.Path}\n\n{item.Reason}\n\n" + L.T("어떻게 할까요?"),
+            L.T("건너뛰기"), L.T("모두 건너뛰기"), L.T("다시 시도"), L.T("작업 취소"));
+        return choice switch
+        {
+            0 => new UnreadableResolution(UnreadableAction.Skip),
+            1 => new UnreadableResolution(UnreadableAction.Skip, ApplyToAll: true),
+            2 => new UnreadableResolution(UnreadableAction.Retry),
+            _ => new UnreadableResolution(UnreadableAction.Cancel),
+        };
+    };
 }
 
 /// <summary>UI 흐름별 작업 정의(빠른 압축/해제, 설정 창에서 시작하는 압축/해제).</summary>
@@ -36,13 +48,13 @@ internal static class Operations
 {
     public static ArchiveOperation QuickCompress(IReadOnlyList<string> sources) => async ctx =>
     {
-        string output = ArchiveNaming.GetQuickArchivePath(sources, encrypted: false);
+        string output = ArchiveNaming.GetQuickArchivePath(sources);
         bool overwrite = false;
 
         if (File.Exists(output) || Directory.Exists(output))
         {
-            int? choice = await ctx.ChooseAsync("같은 이름의 압축 파일이 있습니다",
-                $"{output}\n\n어떻게 할까요?", "새 이름으로 저장", "덮어쓰기", "취소");
+            int? choice = await ctx.ChooseAsync(L.T("같은 이름의 압축 파일이 있습니다"),
+                $"{output}\n\n" + L.T("어떻게 할까요?"), L.T("새 이름으로 저장"), L.T("덮어쓰기"), L.T("취소"));
             switch (choice)
             {
                 case 0:
@@ -59,23 +71,24 @@ internal static class Operations
             }
         }
 
-        return await RunCompress(ctx, sources, output, new CompressOptions { Overwrite = overwrite });
+        return await RunCompress(ctx, sources, output, new CompressOptions { Overwrite = overwrite }, ctx.UnreadableHandler);
     };
 
-    public static ArchiveOperation Compress(IReadOnlyList<string> sources, string output, CompressOptions options) =>
-        ctx => RunCompress(ctx, sources, output, options);
+    /// <param name="askOnUnreadable">true면 읽을 수 없는 파일마다 묻고, false면 <see cref="CompressOptions.ContinueOnUnreadableFile"/>을 따른다.</param>
+    public static ArchiveOperation Compress(IReadOnlyList<string> sources, string output, CompressOptions options, bool askOnUnreadable) =>
+        ctx => RunCompress(ctx, sources, output, options, askOnUnreadable ? ctx.UnreadableHandler : null);
 
     private static async Task<OperationOutcome?> RunCompress(OperationContext ctx, IReadOnlyList<string> sources,
-        string output, CompressOptions options)
+        string output, CompressOptions options, UnreadableHandler? onUnreadable)
     {
-        ctx.SetHeader($"압축 중: {Path.GetFileName(output)}");
-        var r = await TarZstArchive.CompressAsync(sources, output, options, ctx.Progress, ctx.CancellationToken);
+        ctx.SetHeader(L.T("압축 중: {0}", Path.GetFileName(output)));
+        var r = await TarZstArchive.CompressAsync(sources, output, options, onUnreadable, ctx.Progress, ctx.CancellationToken);
 
         double ratio = r.UncompressedBytes == 0 ? 0 : (double)r.ArchiveBytes / r.UncompressedBytes;
-        var details = r.Skipped.Select(s => $"[건너뜀] {s.Path} — {s.Reason}").ToList();
+        var details = r.Skipped.Select(s => L.T("[건너뜀] {0} — {1}", s.Path, s.Reason)).ToList();
         return new OperationOutcome(
-            "압축 완료",
-            $"{Path.GetFileName(r.ArchivePath)}\n파일 {r.FileCount:N0}개, 폴더 {r.DirectoryCount:N0}개 · " +
+            L.T("압축 완료"),
+            $"{Path.GetFileName(r.ArchivePath)}\n" + L.T("파일 {0:N0}개, 폴더 {1:N0}개", r.FileCount, r.DirectoryCount) + " · " +
             $"{Format.Bytes(r.UncompressedBytes)} → {Format.Bytes(r.ArchiveBytes)} ({ratio:P0})",
             details,
             r.ArchivePath,
@@ -84,8 +97,13 @@ internal static class Operations
 
     public static ArchiveOperation QuickExtract(string archive) => async ctx =>
     {
-        string? password = await AskPasswordIfNeeded(ctx, archive);
-        if (ReferenceEquals(password, Cancelled)) return null;
+        // 일반 .zst(tar 아님)는 파일 하나뿐이라 폴더를 만들지 않고 압축 파일 옆에 바로 푼다.
+        // 같은 이름의 파일이 있으면 충돌 대화상자가 묻는다.
+        if (TarZstArchive.DetectKind(archive) == ArchiveKind.SingleFile)
+        {
+            string parent = Path.GetDirectoryName(Path.GetFullPath(archive))!;
+            return await RunExtract(ctx, archive, parent, new ExtractOptions(), ctx.ConflictHandler);
+        }
 
         string dest = ArchiveNaming.GetQuickExtractDirectory(archive);
         if (File.Exists(dest))
@@ -94,9 +112,9 @@ internal static class Operations
         }
         else if (Directory.Exists(dest))
         {
-            int? choice = await ctx.ChooseAsync("폴더가 이미 있습니다",
-                $"{dest}\n\n이미 있는 폴더입니다. 어떻게 할까요?",
-                "새 폴더에 풀기", "기존 폴더에 풀기", "취소");
+            int? choice = await ctx.ChooseAsync(L.T("폴더가 이미 있습니다"),
+                $"{dest}\n\n" + L.T("이미 있는 폴더입니다. 어떻게 할까요?"),
+                L.T("새 폴더에 풀기"), L.T("기존 폴더에 풀기"), L.T("취소"));
             switch (choice)
             {
                 case 0: dest = ArchiveNaming.GetUniquePath(dest); break;
@@ -105,7 +123,7 @@ internal static class Operations
             }
         }
 
-        return await RunExtract(ctx, archive, dest, new ExtractOptions { Password = password }, ctx.ConflictHandler);
+        return await RunExtract(ctx, archive, dest, new ExtractOptions(), ctx.ConflictHandler);
     };
 
     public static ArchiveOperation Extract(string archive, string destination, ExtractOptions options, ConflictAction? fixedConflictAction) =>
@@ -120,17 +138,18 @@ internal static class Operations
     private static async Task<OperationOutcome?> RunExtract(OperationContext ctx, string archive, string dest,
         ExtractOptions options, ConflictHandler handler)
     {
-        ctx.SetHeader($"압축 푸는 중: {Path.GetFileName(archive)}");
+        ctx.SetHeader(L.T("압축 푸는 중: {0}", Path.GetFileName(archive)));
         bool created = !Directory.Exists(dest);
         try
         {
             var r = await TarZstArchive.ExtractAsync(archive, dest, options, handler, ctx.Progress, ctx.CancellationToken);
-            var details = r.Skipped.Select(s => $"[건너뜀] {s.Path} — {s.Reason}")
-                .Concat(r.Warnings.Select(w => $"[알림] {w}"))
+            var details = r.Skipped.Select(s => L.T("[건너뜀] {0} — {1}", s.Path, s.Reason))
+                .Concat(r.Warnings.Select(w => L.T("[알림] {0}", w)))
                 .ToList();
             return new OperationOutcome(
-                "압축 풀기 완료",
-                $"{r.DestinationDirectory}\n파일 {r.FileCount:N0}개, 폴더 {r.DirectoryCount:N0}개 · {Format.Bytes(r.ExtractedBytes)}",
+                L.T("압축 풀기 완료"),
+                $"{r.DestinationDirectory}\n" + L.T("파일 {0:N0}개, 폴더 {1:N0}개", r.FileCount, r.DirectoryCount) +
+                $" · {Format.Bytes(r.ExtractedBytes)}",
                 details,
                 r.DestinationDirectory,
                 RevealSelectsFile: false);
@@ -142,25 +161,6 @@ internal static class Operations
             throw;
         }
     }
-
-    /// <summary>암호가 필요한 아카이브면 맞는 암호를 받을 때까지 묻는다.</summary>
-    /// <returns>암호(없으면 null) 또는 사용자가 취소하면 <see cref="Cancelled"/>.</returns>
-    public static async Task<string?> AskPasswordIfNeeded(OperationContext ctx, string archive)
-    {
-        if (!TarZstArchive.IsEncrypted(archive)) return null;
-
-        string message = $"{Path.GetFileName(archive)}\n암호를 입력하세요.";
-        while (true)
-        {
-            string? pw = await ctx.PromptPasswordAsync("암호가 필요합니다", message);
-            if (pw is null) return Cancelled;
-            if (pw.Length > 0 && TarZstArchive.VerifyPassword(archive, pw)) return pw;
-            message = $"{Path.GetFileName(archive)}\n암호가 올바르지 않습니다. 다시 입력하세요.";
-        }
-    }
-
-    /// <summary>암호 입력 취소를 나타내는 표식(참조 비교용).</summary>
-    public static readonly string Cancelled = new("\0cancelled".ToCharArray());
 
     private static void TryDeleteEmptyDirectory(string path)
     {

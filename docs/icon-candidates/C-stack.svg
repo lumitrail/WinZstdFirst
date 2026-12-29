@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="256" height="256">
+  <!-- C: 위아래에서 눌리는 층(tar 묶음 → 압축) (주황) -->
+  <polygon points="46,6 74,6 60,24" fill="#8A3B0B"/>
+  <polygon points="46,114 74,114 60,96" fill="#8A3B0B"/>
+  <rect x="16" y="30" width="88" height="18" rx="9" fill="#FFB900"/>
+  <rect x="16" y="51" width="88" height="18" rx="9" fill="#F7941D"/>
+  <rect x="16" y="72" width="88" height="18" rx="9" fill="#D9661F"/>
+</svg>

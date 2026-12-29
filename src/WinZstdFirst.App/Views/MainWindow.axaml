@@ -1,33 +1,37 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:WinZstdFirst.App"
         x:Class="WinZstdFirst.App.Views.MainWindow"
         Title="WinZstdFirst"
         Width="560" SizeToContent="Height" MinWidth="460"
         WindowStartupLocation="CenterScreen">
   <StackPanel Margin="20" Spacing="12">
     <TextBlock Text="WinZstdFirst" FontSize="22" FontWeight="SemiBold" />
-    <TextBlock Classes="hint" Text="임시 파일 없이 스트림으로 .tar.zst를 만들고 풉니다." />
+    <TextBlock Classes="hint" Text="{l:T '임시 파일 없이 스트림으로 .tar.zst를 만들고 풉니다.'}" />
 
     <Border x:Name="DropZone" Height="140" CornerRadius="8" BorderThickness="2"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
-                 Text="여기에 끌어다 놓기&#x0a;.tar.zst 파일 → 압축 풀기 · 그 외 파일/폴더 → 압축" />
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+        <TextBlock TextAlignment="Center" TextWrapping="Wrap" Text="{l:T '여기에 끌어다 놓기'}" />
+        <TextBlock TextAlignment="Center" TextWrapping="Wrap"
+                   Text="{l:T '.tar.zst 파일 → 압축 풀기 · 그 외 파일/폴더 → 압축'}" />
+      </StackPanel>
     </Border>
 
     <UniformGrid Columns="2" Rows="2">
-      <Button Content="파일 압축..." HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,4" Click="OnCompressFiles" />
-      <Button Content="폴더 압축..." HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="4,0,0,4" Click="OnCompressFolder" />
-      <Button Content="압축 풀기..." HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,4,4,0" Click="OnExtract" />
-      <Button Content="압축 파일 내용 보기..." HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="4,4,0,0" Click="OnOpen" />
+      <Button Content="{l:T '파일 압축...'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,4" Click="OnCompressFiles" />
+      <Button Content="{l:T '폴더 압축...'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="4,0,0,4" Click="OnCompressFolder" />
+      <Button Content="{l:T '압축 풀기...'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,4,4,0" Click="OnExtract" />
+      <Button Content="{l:T '압축 파일 내용 보기...'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="4,4,0,0" Click="OnOpen" />
     </UniformGrid>
 
     <Separator />
-    <TextBlock Classes="section" Text="탐색기 우클릭 메뉴" Margin="0" />
+    <TextBlock Classes="section" Text="{l:T '탐색기 우클릭 메뉴'}" Margin="0" />
     <TextBlock x:Name="ShellStatusText" Classes="hint" />
     <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button x:Name="RegisterButton" Content="등록" Click="OnRegister" />
-      <Button x:Name="UnregisterButton" Content="해제" Click="OnUnregister" />
+      <Button x:Name="RegisterButton" Content="{l:T '등록'}" Click="OnRegister" />
+      <Button x:Name="UnregisterButton" Content="{l:T '해제'}" Click="OnUnregister" />
     </StackPanel>
 
     <TextBlock x:Name="MessageText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource SystemAccentColor}" />

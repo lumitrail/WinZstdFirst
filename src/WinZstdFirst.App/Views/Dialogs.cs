@@ -21,31 +21,13 @@ internal static class Dialogs
     }
 
     public static Task ShowMessageAsync(Window owner, string title, string message) =>
-        ChooseAsync(owner, title, message, "확인");
-
-    /// <summary>암호 입력. 취소하면 null.</summary>
-    public static Task<string?> PromptPasswordAsync(Window owner, string title, string message)
-    {
-        var dialog = CreateWindow(title);
-        var box = new TextBox { PasswordChar = '●', Watermark = "암호", MinWidth = 320 };
-        var panel = new StackPanel { Spacing = 12, Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(box);
-        panel.Children.Add(ButtonRow(["확인", "취소"], i => dialog.Close(i == 0 ? box.Text ?? "" : null)));
-        box.KeyDown += (_, e) =>
-        {
-            if (e.Key == Avalonia.Input.Key.Enter) dialog.Close(box.Text ?? "");
-        };
-        dialog.Content = panel;
-        dialog.Opened += (_, _) => box.Focus();
-        return dialog.ShowDialog<string?>(owner);
-    }
+        ChooseAsync(owner, title, message, L.T("확인"));
 
     /// <summary>압축 해제 중 파일 충돌. 창을 닫으면 작업 취소.</summary>
     public static async Task<ConflictResolution> ShowConflictAsync(Window owner, FileConflict conflict)
     {
-        var dialog = CreateWindow("파일이 이미 있습니다");
-        var applyAll = new CheckBox { Content = "남은 충돌에도 모두 같은 동작 적용" };
+        var dialog = CreateWindow(L.T("파일이 이미 있습니다"));
+        var applyAll = new CheckBox { Content = L.T("남은 충돌에도 모두 같은 동작 적용") };
 
         var grid = new Grid
         {
@@ -54,17 +36,19 @@ internal static class Dialogs
             ColumnSpacing = 12,
             RowSpacing = 4,
         };
-        AddRow(grid, 0, "기존 파일", $"{Format.Bytes(conflict.ExistingSize)} · {Format.Date(conflict.ExistingModifiedUtc)}");
-        AddRow(grid, 1, "압축 파일 안", $"{Format.Bytes(conflict.IncomingSize)} · {Format.Date(conflict.IncomingModified)}");
+        AddRow(grid, 0, L.T("기존 파일"), $"{Format.Bytes(conflict.ExistingSize)} · {Format.Date(conflict.ExistingModifiedUtc)}");
+        // 일반 .zst는 풀기 전에 크기를 알 수 없다(-1).
+        string incomingSize = conflict.IncomingSize < 0 ? L.T("크기는 풀어 봐야 앎") : Format.Bytes(conflict.IncomingSize);
+        AddRow(grid, 1, L.T("압축 파일 안"), $"{incomingSize} · {Format.Date(conflict.IncomingModified)}");
 
         var panel = new StackPanel { Spacing = 12, Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = "같은 이름의 파일이 이미 있습니다.", FontWeight = FontWeight.SemiBold });
+        panel.Children.Add(new TextBlock { Text = L.T("같은 이름의 파일이 이미 있습니다."), FontWeight = FontWeight.SemiBold });
         panel.Children.Add(new SelectableTextBlock { Text = conflict.TargetPath, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(grid);
         panel.Children.Add(applyAll);
 
         ConflictAction[] actions = [ConflictAction.Overwrite, ConflictAction.Rename, ConflictAction.Skip, ConflictAction.Cancel];
-        panel.Children.Add(ButtonRow(["덮어쓰기", "이름 바꾸기", "건너뛰기", "작업 취소"], i => dialog.Close((int?)i)));
+        panel.Children.Add(ButtonRow([L.T("덮어쓰기"), L.T("이름 바꾸기"), L.T("건너뛰기"), L.T("작업 취소")], i => dialog.Close((int?)i)));
         dialog.Content = panel;
 
         int? choice = await dialog.ShowDialog<int?>(owner);

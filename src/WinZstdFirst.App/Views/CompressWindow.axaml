@@ -1,49 +1,46 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:WinZstdFirst.App"
         x:Class="WinZstdFirst.App.Views.CompressWindow"
-        Title="tar.zst로 압축"
-        Width="600" Height="640" MinWidth="480" MinHeight="560"
+        Title="{l:T 'tar.zst로 압축'}"
+        Width="600" Height="580" MinWidth="480" MinHeight="500"
         WindowStartupLocation="CenterScreen">
   <DockPanel Margin="20">
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
-      <Button Content="압축" Classes="accent" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCompress" IsDefault="True" />
-      <Button Content="취소" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCancel" IsCancel="True" />
+      <Button Content="{l:T '압축'}" Classes="accent" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCompress" IsDefault="True" />
+      <Button Content="{l:T '취소'}" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCancel" IsCancel="True" />
     </StackPanel>
 
     <StackPanel DockPanel.Dock="Bottom" Spacing="6">
-      <TextBlock Classes="section" Text="저장 위치" />
+      <TextBlock Classes="section" Text="{l:T '저장 위치'}" />
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <TextBox x:Name="OutputBox" Watermark="출력 파일 경로 (.tar.zst)" />
-        <Button Grid.Column="1" Content="찾아보기..." Click="OnBrowseOutput" />
+        <TextBox x:Name="OutputBox" Watermark="{l:T '출력 파일 경로 (.tar.zst)'}" />
+        <Button Grid.Column="1" Content="{l:T '찾아보기...'}" Click="OnBrowseOutput" />
       </Grid>
 
-      <TextBlock Classes="section" Text="압축 레벨" />
+      <TextBlock Classes="section" Text="{l:T '압축 레벨'}" />
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <Slider x:Name="LevelSlider" Minimum="1" Maximum="22" Value="3"
                 TickFrequency="1" IsSnapToTickEnabled="True" />
         <TextBlock x:Name="LevelText" Grid.Column="1" VerticalAlignment="Center" MinWidth="120" />
       </Grid>
-      <TextBlock Classes="hint" Text="1: 가장 빠름 · 3: 기본 · 19 이상: 매우 느림, 메모리 많이 사용" />
+      <TextBlock Classes="hint" Text="{l:T '1: 가장 빠름 · 3: 기본 · 19 이상: 매우 느림, 메모리 많이 사용'}" />
       <CheckBox x:Name="MultiThreadBox" IsChecked="True" />
-      <CheckBox x:Name="SkipUnreadableBox" IsChecked="True"
-                Content="읽을 수 없는 파일(사용 중·권한 없음)은 건너뛰고 계속" />
 
-      <TextBlock Classes="section" Text="암호화" />
-      <CheckBox x:Name="EncryptBox" Content="암호 설정 (AES-256, 확장자 .tar.zst.wze)" />
-      <Grid x:Name="PasswordPanel" ColumnDefinitions="*,*" ColumnSpacing="8" IsEnabled="False">
-        <TextBox x:Name="PasswordBox" PasswordChar="●" Watermark="암호" />
-        <TextBox x:Name="PasswordConfirmBox" Grid.Column="1" PasswordChar="●" Watermark="암호 확인" />
-      </Grid>
-      <TextBlock Classes="hint"
-                 Text="암호화한 파일은 이 프로그램으로만 풀 수 있습니다. 암호를 잊으면 복구할 수 없습니다." />
+      <TextBlock Classes="section" Text="{l:T '읽을 수 없는 파일(사용 중·권한 없음)이 있을 때'}" />
+      <ComboBox x:Name="UnreadableCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+        <ComboBoxItem Content="{l:T '매번 묻기'}" />
+        <ComboBoxItem Content="{l:T '모두 건너뛰고 계속 (끝나면 목록 표시)'}" />
+        <ComboBoxItem Content="{l:T '압축 중단'}" />
+      </ComboBox>
     </StackPanel>
 
     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Classes="section" Text="압축할 항목" />
+      <TextBlock DockPanel.Dock="Top" Classes="section" Text="{l:T '압축할 항목'}" />
       <StackPanel DockPanel.Dock="Right" Spacing="6" Margin="8,0,0,0">
-        <Button Content="파일 추가..." HorizontalAlignment="Stretch" Click="OnAddFiles" />
-        <Button Content="폴더 추가..." HorizontalAlignment="Stretch" Click="OnAddFolder" />
-        <Button Content="선택 제거" HorizontalAlignment="Stretch" Click="OnRemove" />
+        <Button Content="{l:T '파일 추가...'}" HorizontalAlignment="Stretch" Click="OnAddFiles" />
+        <Button Content="{l:T '폴더 추가...'}" HorizontalAlignment="Stretch" Click="OnAddFolder" />
+        <Button Content="{l:T '선택 제거'}" HorizontalAlignment="Stretch" Click="OnRemove" />
       </StackPanel>
       <ListBox x:Name="SourceList" SelectionMode="Multiple" MinHeight="80" />
     </DockPanel>

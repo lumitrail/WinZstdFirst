@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="256" height="256">
+  <!-- A: 지퍼가 달린 상자 (파랑) -->
+  <rect x="8" y="30" width="104" height="80" rx="14" fill="#0F6CBD"/>
+  <rect x="4" y="16" width="112" height="30" rx="10" fill="#47A3F3"/>
+  <rect x="52" y="16" width="16" height="94" fill="#CFE4FA"/>
+  <rect x="56" y="22" width="8" height="5" rx="1" fill="#0F6CBD"/>
+  <rect x="56" y="32" width="8" height="5" rx="1" fill="#0F6CBD"/>
+  <rect x="56" y="42" width="8" height="5" rx="1" fill="#0F6CBD"/>
+  <rect x="48" y="54" width="24" height="32" rx="7" fill="#FFFFFF"/>
+  <rect x="55" y="62" width="10" height="14" rx="5" fill="#0F6CBD"/>
+</svg>
