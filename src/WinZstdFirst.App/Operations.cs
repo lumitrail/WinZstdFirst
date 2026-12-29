@@ -46,9 +46,10 @@ internal sealed class OperationContext(Window owner, IProgress<ArchiveProgress> 
 /// <summary>UI 흐름별 작업 정의(빠른 압축/해제, 설정 창에서 시작하는 압축/해제).</summary>
 internal static class Operations
 {
-    public static ArchiveOperation QuickCompress(IReadOnlyList<string> sources) => async ctx =>
+    /// <param name="outputDirectory">압축 파일을 둘 폴더. null이면 원본이 있는 폴더.</param>
+    public static ArchiveOperation QuickCompress(IReadOnlyList<string> sources, string? outputDirectory = null) => async ctx =>
     {
-        string output = ArchiveNaming.GetQuickArchivePath(sources);
+        string output = ArchiveNaming.GetQuickArchivePath(sources, outputDirectory);
         bool overwrite = false;
 
         if (File.Exists(output) || Directory.Exists(output))
@@ -95,17 +96,23 @@ internal static class Operations
             RevealSelectsFile: true);
     }
 
-    public static ArchiveOperation QuickExtract(string archive) => async ctx =>
+    /// <param name="targetDirectory">풀 곳의 기준 폴더. null이면 압축 파일이 있는 폴더.</param>
+    /// <param name="intoNamedFolder">
+    /// true면 기준 폴더 아래에 압축 파일 이름의 폴더를 만들어 푼다. false면 기준 폴더에 바로 푼다
+    /// (드래그 앤 드롭의 "여기에 풀기". 같은 이름의 파일이 있으면 충돌 대화상자가 묻는다).
+    /// </param>
+    public static ArchiveOperation QuickExtract(string archive, string? targetDirectory = null, bool intoNamedFolder = true) => async ctx =>
     {
-        // 일반 .zst(tar 아님)는 파일 하나뿐이라 폴더를 만들지 않고 압축 파일 옆에 바로 푼다.
-        // 같은 이름의 파일이 있으면 충돌 대화상자가 묻는다.
-        if (TarZstArchive.DetectKind(archive) == ArchiveKind.SingleFile)
-        {
-            string parent = Path.GetDirectoryName(Path.GetFullPath(archive))!;
-            return await RunExtract(ctx, archive, parent, new ExtractOptions(), ctx.ConflictHandler, hoistName: null);
-        }
+        string baseDirectory = targetDirectory is not null
+            ? Path.GetFullPath(targetDirectory)
+            : Path.GetDirectoryName(Path.GetFullPath(archive))!;
 
-        string dest = ArchiveNaming.GetQuickExtractDirectory(archive);
+        // 일반 .zst(tar 아님)는 파일 하나뿐이라 폴더를 만들지 않고 기준 폴더에 바로 푼다.
+        // 같은 이름의 파일이 있으면 충돌 대화상자가 묻는다.
+        if (!intoNamedFolder || TarZstArchive.DetectKind(archive) == ArchiveKind.SingleFile)
+            return await RunExtract(ctx, archive, baseDirectory, new ExtractOptions(), ctx.ConflictHandler, hoistName: null);
+
+        string dest = ArchiveNaming.GetQuickExtractDirectory(archive, targetDirectory);
         if (File.Exists(dest))
         {
             dest = ArchiveNaming.GetUniquePath(dest);

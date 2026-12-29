@@ -52,11 +52,16 @@ public static class ArchiveNaming
         return ext is null ? Path.GetFileNameWithoutExtension(name) : name[..^ext.Length];
     }
 
-    /// <summary>빠른 압축 해제 대상 폴더: "dir/data.tar.zst" → "dir/data".</summary>
-    public static string GetQuickExtractDirectory(string archivePath)
+    /// <summary>
+    /// 빠른 압축 해제 대상 폴더: "dir/data.tar.zst" → "dir/data".
+    /// <paramref name="parentDirectory"/>를 주면 압축 파일 옆이 아니라 그 폴더 아래에 만든다(드래그 앤 드롭의 "여기에").
+    /// </summary>
+    public static string GetQuickExtractDirectory(string archivePath, string? parentDirectory = null)
     {
         string full = Path.GetFullPath(archivePath);
-        string parent = Path.GetDirectoryName(full) ?? throw new ArchiveException(ArchiveErrorKind.DestinationNotFound, full);
+        string parent = parentDirectory is not null
+            ? Path.GetFullPath(parentDirectory)
+            : Path.GetDirectoryName(full) ?? throw new ArchiveException(ArchiveErrorKind.DestinationNotFound, full);
         string baseName = GetArchiveBaseName(full);
         if (string.IsNullOrWhiteSpace(baseName)) baseName = "extracted";
         return Path.Combine(parent, baseName);
@@ -65,8 +70,9 @@ public static class ArchiveNaming
     /// <summary>
     /// 빠른 압축 시 출력 경로.
     /// 대상 1개면 그 파일(확장자 제외)/폴더 이름, 여러 개면 상위 폴더 이름. 출력 위치는 원본이 있는 폴더.
+    /// <paramref name="outputDirectory"/>를 주면 이름 규칙은 그대로 두고 위치만 그 폴더로 바꾼다(드래그 앤 드롭의 "여기에").
     /// </summary>
-    public static string GetQuickArchivePath(IReadOnlyList<string> sources)
+    public static string GetQuickArchivePath(IReadOnlyList<string> sources, string? outputDirectory = null)
     {
         if (sources.Count == 0) throw new ArgumentException("압축 대상이 없습니다.", nameof(sources));
 
@@ -94,7 +100,8 @@ public static class ArchiveNaming
             baseName = root.TrimEnd(':', '\\', '/') is { Length: > 0 } drive ? drive : "archive";
         }
 
-        return Path.Combine(parent, baseName + Extension);
+        string outputParent = outputDirectory is not null ? Path.GetFullPath(outputDirectory) : parent;
+        return Path.Combine(outputParent, baseName + Extension);
     }
 
     /// <summary>이미 존재하면 "name (2).tar.zst", "name (3).tar.zst" ... 처럼 비어 있는 경로를 찾는다.</summary>

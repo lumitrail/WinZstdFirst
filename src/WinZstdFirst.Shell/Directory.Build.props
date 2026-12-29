@@ -1,0 +1,4 @@
+<Project>
+  <!-- 일부러 비워 둔다. 저장소 루트의 Directory.Build.props(.NET 프로젝트용 설정)가
+       C++ 프로젝트에 적용되지 않게 막는 파일이다. -->
+</Project>

@@ -25,11 +25,12 @@ dotnet test tests\WinZstdFirst.Core.Tests
 dotnet test tests\WinZstdFirst.Core.Tests --filter "FullyQualifiedName~Skipping_tiny_entries"   # 단일 테스트
 dotnet run --project src\WinZstdFirst.App                                                    # 메인 창
 dotnet publish src\WinZstdFirst.App -p:PublishProfile=SingleExe                              # 단일 exe → publish\WinZstdFirst.exe
+pwsh tools\build-shell.ps1                                                                   # 셸 확장 DLL(C++)만 빌드. 게시 프로필은 이것을 알아서 부른다
 pwsh tools\check-lang.ps1                                                                    # 번역 누락 검사
 src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compress-quick "C:\경로\폴더"          # 우클릭 메뉴와 같은 실행
 ```
 
-앱 실행 인자: `compress|compress-quick <경로...>`, `extract|extract-quick|open <아카이브>`, `register|unregister`. 동사 없이 경로만 주면 아카이브 1개는 열기, 그 외는 압축 창이 뜬다(`CommandLine.cs`).
+앱 실행 인자: `compress|compress-quick <경로...>`, `extract|extract-quick|open <아카이브>`, `register|unregister`. 동사 없이 경로만 주면 아카이브 1개는 열기, 그 외는 압축 창이 뜬다(`CommandLine.cs`). 동사 뒤 옵션(셸 확장 DLL이 쓴다): `--to <폴더>`(결과를 놓을 폴더), `--subfolder`(`extract-quick --to`에서 이름 폴더를 만든다), `--paths-from-pipe <이름>`(경로 목록을 파이프에서 읽는다).
 
 ## 구조
 
@@ -45,11 +46,16 @@ src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compr
 - `src/WinZstdFirst.App` — Avalonia UI (exe 이름 `WinZstdFirst.exe`)
   - `Program.Main`: Avalonia를 시작하기 **전에** `SingleInstanceCollector`(Mutex + 이름 있는 파이프)로 탐색기 다중 선택 프로세스들의 경로를 하나로 모은다.
   - `Operations`: UI 흐름(빠른 압축/해제 등)을 `ArchiveOperation` 대리자로 정의한다. `ProgressWindow`가 이를 `Task.Run`으로 실행한다. 작업 안의 대화상자는 `OperationContext`가 UI 스레드로 넘겨서 띄운다.
-  - `ShellIntegration`: HKCU 레지스트리에 우클릭 메뉴를 등록/해제한다. COM 셸 확장으로 바꾸는 설계안은 `docs/SHELL-EXTENSION-DESIGN.md`.
+  - `ShellIntegration`: HKCU 레지스트리에 우클릭 메뉴를 등록/해제한다. 압축 메뉴와 우클릭 드래그 앤 드롭 메뉴는 셸 확장 DLL로, 풀기·내용 보기는 verb로 등록한다. DLL은 exe 안의 리소스(`WinZstdShell.dll`)를 `%LOCALAPPDATA%\WinZstdFirst\WinZstdShell.<해시>.dll`로 꺼내 쓴다. DLL을 등록하지 못하면 압축 메뉴도 verb로 등록한다(대비책). 설계와 결정은 `docs/SHELL-EXTENSION-DESIGN.md`.
+  - `ShellPipe`: 셸 확장 DLL이 이름 있는 파이프로 넘기는 경로 목록을 읽는다. 이때는 `SingleInstanceCollector`를 거치지 않는다(verb 대비책에서만 쓴다).
   - `Notifier`: 진행 창이 자동으로 닫힐 때 띄우는 Windows 알림. 'CPU 양보' 선택은 저장하지 않는다(작업마다 꺼진 상태로 시작).
   - 다국어: 사용자에게 보이는 문자열은 한국어 원문을 키로 `L.T("...")`(코드, `WinZstdFirst.Core.L`) 또는 `{l:T '...'}`(XAML)로 쓴다. 번역은 `Lang/<언어>.json`이 exe에 리소스로 들어가고 `Localization.Initialize()`가 읽는다. 문자열을 추가·수정하면 `Lang/en.json`도 고치고 `pwsh tools\check-lang.ps1`로 검사한다. 보간 문자열 대신 `L.T("… {0}", 값)`을 쓴다.
   - 아이콘: `Assets/app.ico`는 `tools/make-icon.ps1`로 만든다(BOM 있는 UTF-8로 저장해야 Windows PowerShell에서 돈다).
   - 창: `MainWindow`(홈), `CompressWindow`, `ExtractWindow`, `ExplorerWindow`(내용 보기), `ProgressWindow`, `Views/Dialogs.cs`(코드로 만드는 대화상자)
+- `src/WinZstdFirst.Shell` — 탐색기 셸 확장 DLL(**C++**, `WinZstdShell.dll`, x64). **`WinZstdFirst.sln`에 넣지 않는다**(`dotnet build`가 `.vcxproj`를 빌드하지 못한다). `tools\build-shell.ps1`이 VS의 MSBuild로 빌드한다.
+  - 탐색기 프로세스 안에서 돈다. 경로 읽기, 메뉴 넣기, exe 실행만 한다. 압축·해제 코드를 넣지 않는다.
+  - CLSID 2개, 설정 키(`HKCU\Software\WinZstdFirst\Shell`), 메뉴 값 이름은 `WinZstdShell.cpp`와 `ShellIntegration.cs`에 똑같이 적혀 있다. 한쪽을 고치면 다른 쪽도 고친다.
+  - 빌드된 DLL(`bin\x64\Release\WinZstdShell.dll`)이 있으면 App을 빌드할 때 exe에 리소스로 들어간다(csproj의 `IncludeShellDll`). 없으면 그 exe의 [등록]은 verb 방식으로 등록한다.
 - `tests/WinZstdFirst.Core.Tests` — xUnit. 실제 임시 폴더(`TempDir`)로 왕복, 일반 .zst, 손상, 충돌, 읽을 수 없는 파일, 악성 엔트리, 긴 경로를 검증한다.
 
 ## 주의할 점
@@ -59,3 +65,6 @@ src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compr
 - 무거운 동기 작업(파일 목록 수집 등)은 UI 스레드에서 돌리지 않는다(`Task.Run`).
 - **암호화는 범위 밖이다.** tar.zst 표준에 암호화가 생기기 전까지 기획하지 않는다(자체 형식 WZE는 삭제했다).
 - `Progress<T>`는 UI 스레드에서 만들어야 콜백이 UI 스레드로 온다.
+- **셸 확장 DLL의 버그는 탐색기를 죽인다.** COM 함수 밖으로 예외를 내보내지 않고, 오래 걸리는 호출을 하지 않는다. 탐색기는 한 번 로드한 DLL을 놓지 않으므로, 고친 DLL을 탐색기에서 확인하려면 다시 [등록]한다(내용이 바뀌면 새 파일 이름으로 꺼내진다).
+- 셸 확장 DLL은 CRT를 정적으로 링크한다(`/MT`). `/MD`로 바꾸면 VC++ 재배포 패키지가 없는 PC에서 메뉴가 조용히 사라진다.
+- ARM64 Windows는 고려하지 않는다. ARM64를 위한 코드를 넣지 않는다.

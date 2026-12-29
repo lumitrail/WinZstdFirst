@@ -41,10 +41,15 @@ public partial class MainWindow : Window
         }
         string? registeredExe = ShellIntegration.GetRegisteredExePath();
         bool registered = registeredExe is not null;
-        bool current = registered && ShellIntegration.IsRegisteredToCurrentExe();
+        bool sameExe = registered && ShellIntegration.IsRegisteredToCurrentExe();
+        // 예전 버전으로 등록했거나 DLL 등록에 실패했던 경우: exe는 같아도 드래그 앤 드롭 메뉴가 없다.
+        bool current = sameExe && ShellIntegration.IsShellExtensionCurrent();
 
         if (!registered)
             ShellStatusText.Text = L.T("등록되어 있지 않습니다. 등록하면 파일/폴더 우클릭으로 바로 압축하고 풀 수 있습니다.");
+        else if (sameExe && !current)
+            ShellStatusText.Text = L.T("등록됨 · {0}", registeredExe) + "\n" +
+                                   L.T("드래그 앤 드롭 메뉴는 등록되어 있지 않습니다. [다시 등록]을 누르면 추가합니다.");
         else if (current)
             ShellStatusText.Text = L.T("등록됨 · {0}", registeredExe) + "\n" +
                                    L.T("Windows 11에서는 우클릭 → \"더 많은 옵션 표시\" 안에 있습니다.");
@@ -109,8 +114,7 @@ public partial class MainWindow : Window
         if (!OperatingSystem.IsWindows()) return;
         try
         {
-            ShellIntegration.Register();
-            ShowMessage(L.T("탐색기 우클릭 메뉴를 등록했습니다."));
+            ShowMessage(ShellIntegration.RegisterAndDescribe());
         }
         catch (Exception ex)
         {

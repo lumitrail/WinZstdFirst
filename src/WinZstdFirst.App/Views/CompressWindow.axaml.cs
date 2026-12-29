@@ -13,10 +13,13 @@ public partial class CompressWindow : Window
     private bool _outputEdited; // 사용자가 출력 경로를 직접 고쳤으면 자동 갱신하지 않는다.
     private bool _settingOutput;
 
+    private readonly string? _outputDirectory; // 기본 저장 폴더(드래그 앤 드롭의 "여기에"). null이면 원본 옆.
+
     public CompressWindow() : this([]) { }
 
-    internal CompressWindow(IReadOnlyList<string> sources)
+    internal CompressWindow(IReadOnlyList<string> sources, string? outputDirectory = null)
     {
+        _outputDirectory = outputDirectory;
         InitializeComponent();
         SourceList.ItemsSource = _sources;
         MultiThreadBox.Content = L.T("멀티스레드 압축 (논리 코어 {0}개)", Environment.ProcessorCount);
@@ -59,7 +62,7 @@ public partial class CompressWindow : Window
     private void UpdateDefaultOutput()
     {
         if (_outputEdited || _sources.Count == 0) return;
-        SetOutput(ArchiveNaming.GetQuickArchivePath(_sources));
+        SetOutput(ArchiveNaming.GetQuickArchivePath(_sources, _outputDirectory));
     }
 
     private void SetOutput(string path)
