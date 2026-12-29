@@ -102,7 +102,7 @@ internal static class Operations
         if (TarZstArchive.DetectKind(archive) == ArchiveKind.SingleFile)
         {
             string parent = Path.GetDirectoryName(Path.GetFullPath(archive))!;
-            return await RunExtract(ctx, archive, parent, new ExtractOptions(), ctx.ConflictHandler);
+            return await RunExtract(ctx, archive, parent, new ExtractOptions(), ctx.ConflictHandler, hoistName: null);
         }
 
         string dest = ArchiveNaming.GetQuickExtractDirectory(archive);
@@ -123,7 +123,9 @@ internal static class Operations
             }
         }
 
-        return await RunExtract(ctx, archive, dest, new ExtractOptions(), ctx.ConflictHandler);
+        // 압축 파일 안에 압축 파일과 같은 이름의 폴더 하나만 있으면 "이름\이름\*"이 되지 않게 한 단계 끌어올린다.
+        return await RunExtract(ctx, archive, dest, new ExtractOptions(), ctx.ConflictHandler,
+            hoistName: ArchiveNaming.GetArchiveBaseName(archive));
     };
 
     public static ArchiveOperation Extract(string archive, string destination, ExtractOptions options, ConflictAction? fixedConflictAction) =>
@@ -132,11 +134,15 @@ internal static class Operations
             ConflictHandler handler = fixedConflictAction is { } fixedAction
                 ? (_, _) => ValueTask.FromResult(new ConflictResolution(fixedAction, ApplyToAll: true))
                 : ctx.ConflictHandler;
-            return RunExtract(ctx, archive, destination, options, handler);
+            return RunExtract(ctx, archive, destination, options, handler, hoistName: null);
         };
 
+    /// <param name="hoistName">
+    /// null이 아니면: 새로 만든 대상 폴더 안에 이 이름의 폴더 하나만 풀렸을 때 그 내용을 대상 폴더 바로 아래로
+    /// 끌어올린다(<see cref="SingleFolderHoist"/>). 원래 있던 폴더에 풀 때는 적용하지 않는다.
+    /// </param>
     private static async Task<OperationOutcome?> RunExtract(OperationContext ctx, string archive, string dest,
-        ExtractOptions options, ConflictHandler handler)
+        ExtractOptions options, ConflictHandler handler, string? hoistName)
     {
         ctx.SetHeader(L.T("압축 푸는 중: {0}", Path.GetFileName(archive)));
         bool created = !Directory.Exists(dest);
@@ -146,12 +152,23 @@ internal static class Operations
             var details = r.Skipped.Select(s => L.T("[건너뜀] {0} — {1}", s.Path, s.Reason))
                 .Concat(r.Warnings.Select(w => L.T("[알림] {0}", w)))
                 .ToList();
+
+            string final = r.DestinationDirectory;
+            if (hoistName is not null && created)
+            {
+                ctx.SetHeader(L.T("마무리 중..."));
+                var hoist = await SingleFolderHoist.TryHoistAsync(final, hoistName);
+                if (hoist.Outcome != HoistOutcome.NotApplicable) final = hoist.Path;
+                if (hoist.Outcome == HoistOutcome.Failed)
+                    details.Add(L.T("[알림] {0}", L.T("폴더를 한 단계 위로 옮기지 못해 그대로 두었습니다: {0}", hoist.Path)));
+            }
+
             return new OperationOutcome(
                 L.T("압축 풀기 완료"),
-                $"{r.DestinationDirectory}\n" + L.T("파일 {0:N0}개, 폴더 {1:N0}개", r.FileCount, r.DirectoryCount) +
+                $"{final}\n" + L.T("파일 {0:N0}개, 폴더 {1:N0}개", r.FileCount, r.DirectoryCount) +
                 $" · {Format.Bytes(r.ExtractedBytes)}",
                 details,
-                r.DestinationDirectory,
+                final,
                 RevealSelectsFile: false);
         }
         catch

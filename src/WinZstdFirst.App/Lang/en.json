@@ -52,6 +52,8 @@
   "디스크 공간이 부족합니다.": "There is not enough disk space.",
   "링크": "Link",
   "링크 항목은 풀지 않습니다 (→ {0}).": "Link entries are not extracted (→ {0}).",
+  "마무리 중...": "Finishing...",
+  "폴더를 한 단계 위로 옮기지 못해 그대로 두었습니다: {0}": "Could not move the folder up one level, so it was left where it is: {0}",
   "매번 묻기": "Ask every time",
   "매우 높음": "Very high",
   "멀티스레드 압축 (논리 코어 {0}개)": "Multithreaded compression ({0} logical cores)",
