@@ -200,6 +200,17 @@ internal static class ShellIntegration
         DeleteKeys(CompressVerbKeys().Concat(ArchiveVerbKeys()).Concat(ShellExtensionKeys()));
         NotifyShell();
         DeleteShellDlls(except: null); // 탐색기가 잡고 있는 파일은 남는다. 다음 등록/해제 때 다시 시도한다.
+
+        // [해제]는 exe를 지우기 전에 누르는 버튼이다. 알림용으로 남긴 것도 여기서 지운다.
+        Notifier.Unregister();
+        try
+        {
+            // 비어 있을 때만 지워진다(DLL이 남아 있으면 폴더도 남는다).
+            if (Directory.Exists(ShellDllDirectory)) Directory.Delete(ShellDllDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static void DeleteKeys(IEnumerable<string> keys)

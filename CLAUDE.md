@@ -48,7 +48,7 @@ src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compr
   - `Operations`: UI 흐름(빠른 압축/해제 등)을 `ArchiveOperation` 대리자로 정의한다. `ProgressWindow`가 이를 `Task.Run`으로 실행한다. 작업 안의 대화상자는 `OperationContext`가 UI 스레드로 넘겨서 띄운다.
   - `ShellIntegration`: HKCU 레지스트리에 우클릭 메뉴를 등록/해제한다. 압축 메뉴와 우클릭 드래그 앤 드롭 메뉴는 셸 확장 DLL로, 풀기·내용 보기는 verb로 등록한다. DLL은 exe 안의 리소스(`WinZstdShell.dll`)를 `%LOCALAPPDATA%\WinZstdFirst\WinZstdShell.<해시>.dll`로 꺼내 쓴다. DLL을 등록하지 못하면 압축 메뉴도 verb로 등록한다(대비책). 설계와 결정은 `docs/SHELL-EXTENSION-DESIGN.md`.
   - `ShellPipe`: 셸 확장 DLL이 이름 있는 파이프로 넘기는 경로 목록을 읽는다. 이때는 `SingleInstanceCollector`를 거치지 않는다(verb 대비책에서만 쓴다).
-  - `Notifier`: 진행 창이 자동으로 닫힐 때 띄우는 Windows 알림. 작업은 기본으로 낮은 우선순위("보통 이하")로 시작하고, 진행 창의 '작업 우선 순위 높게'를 켜면 "보통"이 된다. 이 선택은 저장하지 않는다(작업마다 꺼진 상태로 시작).
+  - `Notifier`: 진행 창이 자동으로 닫힐 때 띄우는 Windows 알림. 알림용 레지스트리 등록과 아이콘 파일은 우클릭 메뉴를 [해제]할 때 함께 지운다(`ShellIntegration.Unregister` → `Notifier.Unregister`). 작업은 기본으로 낮은 우선순위("보통 이하")로 시작하고, 진행 창의 '작업 우선 순위 높게'를 켜면 "보통"이 된다. 이 선택은 저장하지 않는다(작업마다 꺼진 상태로 시작).
   - 다국어: 사용자에게 보이는 문자열은 한국어 원문을 키로 `L.T("...")`(코드, `WinZstdFirst.Core.L`) 또는 `{l:T '...'}`(XAML)로 쓴다. 번역은 `Lang/<언어>.json`이 exe에 리소스로 들어가고 `Localization.Initialize()`가 읽는다. 문자열을 추가·수정하면 `Lang/en.json`도 고치고 `pwsh tools\check-lang.ps1`로 검사한다. 보간 문자열 대신 `L.T("… {0}", 값)`을 쓴다.
   - 아이콘: `Assets/app.ico`는 `tools/make-icon.ps1`로 만든다(BOM 있는 UTF-8로 저장해야 Windows PowerShell에서 돈다).
   - 정보 창: `SystemMenu`가 모든 창의 제목 표시줄 우클릭 메뉴에 "정보"를 넣고(Win32 API), `AboutWindow`가 버전(`Directory.Build.props`의 `Version`)과 라이선스 원문(`Licenses/*.txt`, exe에 리소스로 들어간다. 첫 줄이 목록의 이름)을 보여준다. 이 프로그램의 라이선스는 MIT이고 저장소 루트의 `LICENSE`가 목록 맨 앞에 나온다(저작권 줄은 `Directory.Build.props`의 `Copyright`와 같게 둔다). 패키지를 추가하거나 버전을 올리면 `Licenses/`도 고친다.
