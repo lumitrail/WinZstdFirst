@@ -14,6 +14,14 @@
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
+  <!-- 배포용(Release) 빌드에서 App은 디버그 기호(pdb)를 만들지 않는다.
+       Avalonia의 XAML 컴파일러가 .axaml 파일의 전체 경로(이 PC의 계정 이름 포함)를 기호에 적는데,
+       Directory.Build.props의 PathMap으로는 바꿀 수 없기 때문이다. Core의 기호는 그대로 남는다. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />

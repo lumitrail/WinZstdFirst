@@ -88,6 +88,7 @@ tar.zst에는 표준 암호화가 없다. 자체 형식(WZE v1, `.tar.zst.wze`)�
 
 - **배포 방식(확정)**: 우선 **단일 exe 게시**. `dotnet publish src\WinZstdFirst.App -p:PublishProfile=SingleExe` → `publish\WinZstdFirst.exe`(약 187MB, win-x64, .NET 런타임 포함).
   - **시작 속도 우선(확정)**: ReadyToRun 켬, 단일 파일 압축 끔. 우클릭 메뉴로 실행할 때마다 프로세스가 새로 뜨기 때문이다. exe가 커지는 것은 감수한다. 2026-12-29에 잰 값(메인 창이 뜨기까지, 10번 중앙값): 지금 설정 186.5MB·380ms / 둘 다 켬 72.2MB·593ms / 압축만 켬 50.2MB·680ms / 둘 다 끔 115.4MB·645ms.
+  - **디버그 기호(pdb)(확정)**: Release 빌드는 pdb를 파일로 내지 않고 DLL 안에 넣는다(`Directory.Build.props`의 `DebugType=embedded`). 오류 화면의 스택 추적에 파일 이름과 줄 번호가 남는다. 다른 사람에게도 배포할 것이므로 `PathMap`으로 소스 경로의 이 PC 폴더(계정 이름 포함)를 `/_/`로 바꾼다. **App은 Release에서 pdb를 만들지 않는다**(`WinZstdFirst.App.csproj`): 화면 파일(`.axaml`) 6개의 경로는 Avalonia 컴파일러가 따로 적어서 `PathMap`이 적용되지 않기 때문이다(Avalonia 11.3.23에는 이를 바꾸는 설정이 없다). 그래서 App 쪽 스택 추적에는 메서드 이름만 나오고, Core 쪽에는 줄 번호까지 나온다.
   - 임의로 정한 것: 런타임 포함(self-contained), x64만. Avalonia의 네이티브 DLL은 exe 안에 넣었고 처음 실행할 때 `%TEMP%\.net\WinZstdFirst\`에 한 번 풀린다(.NET 단일 파일의 동작이며, 아카이브 데이터와는 무관하다).
 - **프로그램 아이콘(확정)**: `C2`(눌리는 층, 파랑~보라, 흰 "ZST" 글자에 남색 테두리). `src/WinZstdFirst.App/Assets/app.ico`에 크기별 그림이 들어 있다. **16·20·24·32px은 글자를 뺀 그림**(탐색기 목록용), 40px 이상은 글자가 있는 그림이다. 임의로 정한 것: 글자를 빼는 기준을 32px 이하로 잡았다(그보다 작으면 글자가 뭉개진다). 도안을 고치려면 `tools/make-icon.ps1`을 고쳐 다시 실행한다. 탈락한 시안은 `docs/icon-candidates/`에 남겨 두었다.
 - **진행 창 속도 표시**: 충돌·읽기 실패 대화상자에서 기다린 시간이 포함된다. 그대로 둔다(확정).

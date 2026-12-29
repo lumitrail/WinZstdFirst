@@ -7,4 +7,12 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <!-- 배포용(Release) 빌드: 디버그 기호(pdb)를 따로 파일로 내지 않고 DLL 안에 넣는다.
+       오류 화면의 스택 추적에 파일 이름과 줄 번호가 남는다.
+       PathMap은 기호에 적히는 소스 경로에서 이 PC의 폴더(계정 이름 포함)를 /_/ 로 바꾼다. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>embedded</DebugType>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+  </PropertyGroup>
 </Project>
