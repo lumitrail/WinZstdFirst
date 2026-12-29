@@ -51,6 +51,7 @@ src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compr
   - `Notifier`: 진행 창이 자동으로 닫힐 때 띄우는 Windows 알림. 작업은 기본으로 낮은 우선순위("보통 이하")로 시작하고, 진행 창의 '작업 우선 순위 높게'를 켜면 "보통"이 된다. 이 선택은 저장하지 않는다(작업마다 꺼진 상태로 시작).
   - 다국어: 사용자에게 보이는 문자열은 한국어 원문을 키로 `L.T("...")`(코드, `WinZstdFirst.Core.L`) 또는 `{l:T '...'}`(XAML)로 쓴다. 번역은 `Lang/<언어>.json`이 exe에 리소스로 들어가고 `Localization.Initialize()`가 읽는다. 문자열을 추가·수정하면 `Lang/en.json`도 고치고 `pwsh tools\check-lang.ps1`로 검사한다. 보간 문자열 대신 `L.T("… {0}", 값)`을 쓴다.
   - 아이콘: `Assets/app.ico`는 `tools/make-icon.ps1`로 만든다(BOM 있는 UTF-8로 저장해야 Windows PowerShell에서 돈다).
+  - 정보 창: `SystemMenu`가 모든 창의 제목 표시줄 우클릭 메뉴에 "정보"를 넣고(Win32 API), `AboutWindow`가 버전(`Directory.Build.props`의 `Version`)과 라이선스 원문(`Licenses/*.txt`, exe에 리소스로 들어간다. 첫 줄이 목록의 이름)을 보여준다. 이 프로그램의 라이선스는 MIT이고 저장소 루트의 `LICENSE`가 목록 맨 앞에 나온다(저작권 줄은 `Directory.Build.props`의 `Copyright`와 같게 둔다). 패키지를 추가하거나 버전을 올리면 `Licenses/`도 고친다.
   - 창: `MainWindow`(홈), `CompressWindow`, `ExtractWindow`, `ExplorerWindow`(내용 보기), `ProgressWindow`, `Views/Dialogs.cs`(코드로 만드는 대화상자)
 - `src/WinZstdFirst.Shell` — 탐색기 셸 확장 DLL(**C++**, `WinZstdShell.dll`, x64). **`WinZstdFirst.sln`에 넣지 않는다**(`dotnet build`가 `.vcxproj`를 빌드하지 못한다). `tools\build-shell.ps1`이 VS의 MSBuild로 빌드한다.
   - 탐색기 프로세스 안에서 돈다. 경로 읽기, 메뉴 넣기, exe 실행만 한다. 압축·해제 코드를 넣지 않는다.

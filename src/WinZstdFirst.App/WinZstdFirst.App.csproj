@@ -33,6 +33,10 @@
     <AvaloniaResource Include="Assets\**" />
     <!-- 번역 파일. exe 안에 리소스로 들어간다(Lang\en.json → WinZstdFirst.App.Lang.en.json). -->
     <EmbeddedResource Include="Lang\*.json" />
+    <!-- 이 프로그램의 라이선스(저장소의 LICENSE). 정보 창 목록의 맨 앞에 나온다. -->
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="License.txt" Link="LICENSE" />
+    <!-- 오픈소스 라이선스 원문. 정보 창(AboutWindow)이 보여준다. 각 파일의 첫 줄이 목록에 보이는 이름이다. -->
+    <EmbeddedResource Include="Licenses\*.txt" LogicalName="Licenses/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

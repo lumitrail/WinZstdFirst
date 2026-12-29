@@ -18,6 +18,8 @@ public partial class App : Application
         {
             // 창을 바꿔 띄우는 흐름(설정 창 → 진행 창)이 있으므로 마지막 창이 닫힐 때 종료한다.
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+            // 모든 창의 제목 표시줄 우클릭 메뉴에 "정보"를 넣는다.
+            Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => SystemMenu.Attach(window));
             desktop.MainWindow = CreateStartupWindow(Startup);
         }
         base.OnFrameworkInitializationCompleted();

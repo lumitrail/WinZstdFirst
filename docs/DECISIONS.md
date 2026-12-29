@@ -95,6 +95,12 @@ tar.zst에는 표준 암호화가 없다. 자체 형식(WZE v1, `.tar.zst.wze`)�
   - 번역 파일: `src/WinZstdFirst.App/Lang/<언어>.json`(`{"한국어": "번역"}`). 지금은 `en.json` 하나다. 파일을 추가하면 자동으로 exe에 들어간다.
   - 임의로 정한 것: ① Windows 표시 언어가 한국어면 원문, **그 외 언어는 해당 번역이 없으면 영어**로 보여준다. ② 환경 변수 `WINZSTD_LANG`(`ko`, `en` 등)으로 언어를 강제할 수 있다(확인용). ③ 언어를 고르는 화면은 없다. ④ 영어 번역은 Claude가 썼다. ⑤ 우클릭 메뉴 글자는 [등록]을 누를 때의 언어로 레지스트리에 기록된다. ⑥ Windows가 주는 오류 원문(예: 접근 거부 상세)은 Windows 표시 언어를 따른다.
   - `pwsh tools\check-lang.ps1`이 빠진 번역, 안 쓰는 키, `{0}` 자리 표시 불일치를 찾아 준다.
+- **정보 창과 라이선스 고지(2026-12-29)**: 모든 창의 제목 표시줄 우클릭 메뉴(시스템 메뉴, Alt+Space)의 '닫기' 바로 위에 "WinZstdFirst 정보"가 있다(끝에 ...를 붙이지 않는다). 누르면 버전과 오픈소스 라이선스 원문을 보여준다.
+  - 원문은 `src/WinZstdFirst.App/Licenses/*.txt`이고 exe에 리소스로 들어간다. 파일의 **첫 줄이 목록에 보이는 이름**이고, 파일 이름 앞의 숫자가 순서다.
+  - 들어 있는 것: ZstdSharp.Port, Zstandard(ZstdSharp이 옮겨 온 원본), Avalonia(DataGrid 포함), MicroCom, Tmds.DBus, SkiaSharp/HarfBuzzSharp와 그 안의 구성 요소(Skia, HarfBuzz 등), ANGLE, .NET 런타임과 그 안의 구성 요소. 단일 exe에 런타임과 네이티브 DLL이 모두 들어가므로 이들도 고지한다.
+  - 원문의 출처: NuGet 패키지 안의 파일(SkiaSharp 2.88.9, ANGLE, .NET 런타임 9.0.23), 패키지에 파일이 없는 것은 각 프로젝트 저장소의 라이선스 파일. **패키지 버전을 올리면 이 파일들도 다시 확인한다**(특히 큰 파일 2개: SkiaSharp와 .NET의 third-party notices).
+  - 임의로 정한 것: ① 버전은 `Directory.Build.props`의 `Version`에 적는다(지금 0.2.1. 전에는 어디에도 없어서 exe 속성에 1.0.0으로 나왔다). 버전을 올릴 때 여기를 고친다. ② 대화상자(주인 창이 있는 창)에는 메뉴 항목을 넣지 않는다. ③ 목록의 이름은 번역하지 않는다(영어).
+  - **이 프로그램의 라이선스는 MIT(확정)**. 저장소 루트의 `LICENSE`가 원문이고, 같은 파일이 exe에 들어가 정보 창 목록의 맨 앞에 나온다. 저작권 표시는 `Directory.Build.props`의 `Copyright`(정보 창과 exe 속성에 나온다)이며 `LICENSE`의 줄과 같게 둔다. 임의로 정한 것: 저작권자 이름은 git 사용자 이름 `lumitrail`, 연도는 첫 커밋의 2026.
 - **.NET 10 전환**: 그때 가서 검토한다(확정). 확인할 것: `TarZstArchive.DrainAsync`의 TarReader 버그 우회 코드를 유지해야 하는지, Avalonia 12 전환 여부.
 
 ## 8. 성능 (2026-12-29 확정)

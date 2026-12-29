@@ -6,6 +6,10 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- 프로그램 버전. 정보 창과 exe 속성에 나온다. -->
+    <Version>0.2.1</Version>
+    <!-- 저작권 표시. 저장소의 LICENSE 파일(MIT)과 같은 줄로 맞춘다. -->
+    <Copyright>Copyright (c) 2026 lumitrail</Copyright>
   </PropertyGroup>
 
   <!-- 배포용(Release) 빌드: 디버그 기호(pdb)를 따로 파일로 내지 않고 DLL 안에 넣는다.
