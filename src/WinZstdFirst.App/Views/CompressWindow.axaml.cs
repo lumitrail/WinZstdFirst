@@ -22,7 +22,7 @@ public partial class CompressWindow : Window
         _outputDirectory = outputDirectory;
         InitializeComponent();
         SourceList.ItemsSource = _sources;
-        MultiThreadBox.Content = L.T("멀티스레드 압축 (논리 코어 {0}개)", Environment.ProcessorCount);
+        MultiThreadBox.Content = L.T("멀티스레드 압축");
 
         LevelSlider.PropertyChanged += (_, e) =>
         {

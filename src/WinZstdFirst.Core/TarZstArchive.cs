@@ -14,7 +14,21 @@ namespace WinZstdFirst.Core;
 /// </summary>
 public static class TarZstArchive
 {
+    /// <summary>작업당 하나만 여는 스트림(압축 결과 파일, 해제할 압축 파일)의 버퍼 크기.</summary>
     private const int FileBufferSize = 1 << 20;
+
+    /// <summary>
+    /// 항목마다 여는 파일(압축할 원본, 풀어 쓰는 파일)에는 FileStream의 버퍼를 쓰지 않는다.
+    /// FileStream은 열 때마다 버퍼를 새로 만들기 때문에, 1MB로 두면 작은 파일 수천 개에서 파일 수만큼
+    /// 1MB 배열을 만들고 버리게 된다(785MB·7,460개 기준 7.5GB 할당, 전체 GC 약 900번).
+    /// 복사에 쓰는 버퍼는 작업당 하나를 빌려 계속 쓴다.
+    /// </summary>
+    private const int PerEntryFileBufferSize = 0;
+
+    private const int CopyBufferSize = 1 << 20;
+
+    /// <summary>압축에서 tar 출력과 zstd 사이에 쌓아 둘 수 있는 블록 수(블록 하나가 1MB). <see cref="HandoffStream"/> 참고.</summary>
+    private const int HandoffMaxBlocks = 16;
 
     #region 압축
 
@@ -58,6 +72,7 @@ public static class TarZstArchive
         }
 
         CompressionStream? zstd = null;
+        HandoffStream? handoff = null;
         TarWriter? tar = null;
         int files = 0, dirs = 0;
         string? current = null;
@@ -67,7 +82,9 @@ public static class TarZstArchive
             zstd.SetParameter(ZSTD_cParameter.ZSTD_c_checksumFlag, 1);
             ConfigureThreads(zstd, options.Threads);
 
-            tar = new TarWriter(zstd, TarEntryFormat.Pax, leaveOpen: true);
+            // 이 스레드는 파일을 읽어 tar로 묶는 일만 하고, zstd에 넘기고 결과 파일을 쓰는 일은 다른 스레드가 한다.
+            handoff = new HandoffStream(zstd, CopyBufferSize, HandoffMaxBlocks);
+            tar = new TarWriter(handoff, TarEntryFormat.Pax, leaveOpen: true);
 
             foreach (var item in plan)
             {
@@ -94,7 +111,7 @@ public static class TarZstArchive
                         try
                         {
                             source = new FileStream(item.FullPath, FileMode.Open, FileAccess.Read,
-                                FileShare.Read | FileShare.Delete, FileBufferSize, FileOptions.SequentialScan);
+                                FileShare.Read | FileShare.Delete, PerEntryFileBufferSize, FileOptions.SequentialScan);
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         {
@@ -130,6 +147,9 @@ public static class TarZstArchive
             current = archiveFull;
             await tar.DisposeAsync().ConfigureAwait(false);
             tar = null;
+            await handoff.CompleteAsync().ConfigureAwait(false); // 받는 쪽이 전부 쓸 때까지 기다린다.
+            handoff.Dispose();
+            handoff = null;
             await zstd.DisposeAsync().ConfigureAwait(false);
             zstd = null;
             await output.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -150,7 +170,16 @@ public static class TarZstArchive
         catch (Exception ex)
         {
             // 실패/취소 시 만들다 만 아카이브는 지운다.
+            // 받는 쪽 스레드를 먼저 멈춘다. 그래야 zstd와 결과 파일을 닫을 때 쓰는 중인 스레드가 없다.
+            handoff?.Abort();
+            if (handoff?.ConsumerError is { } consumerError)
+            {
+                // 결과 파일을 쓰다가 난 오류다. 읽고 있던 원본 파일이 아니라 결과 파일의 문제로 알린다.
+                ex = consumerError;
+                current = archiveFull;
+            }
             SafeDispose(tar);
+            SafeDispose(handoff);
             SafeDispose(zstd);
             SafeDispose(output);
             TryDeleteFile(archiveFull);
@@ -162,6 +191,8 @@ public static class TarZstArchive
 
     private static void ConfigureThreads(CompressionStream zstd, int? threads)
     {
+        // 기본은 논리 코어 수다. 물리 코어 수로 줄여 봤더니 약 25% 느려지고 작은 파일에서는 CPU 시간도 줄지 않았다
+        // (docs/DECISIONS.md 8절). 다른 프로그램에 대한 배려는 스레드 수가 아니라 낮은 우선순위로 한다(진행 창).
         int workers = threads ?? Environment.ProcessorCount;
         if (workers <= 1) return;
         try
@@ -343,6 +374,7 @@ public static class TarZstArchive
             return await ExtractSingleFileAsync(data, archiveFull, destRoot, options, onConflict, tracker, cancellationToken)
                 .ConfigureAwait(false);
 
+        byte[] copyBuffer = System.Buffers.ArrayPool<byte>.Shared.Rent(CopyBufferSize);
         try
         {
             await using var reader = new TarReader(data, leaveOpen: false);
@@ -450,12 +482,7 @@ public static class TarZstArchive
                 if (target.Length >= 260) longPaths++;
 
                 partialFile = target;
-                await using (var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None,
-                                 FileBufferSize, FileOptions.Asynchronous))
-                {
-                    if (entry.DataStream is { } stream)
-                        await stream.CopyToAsync(output, FileBufferSize, cancellationToken).ConfigureAwait(false);
-                }
+                WriteFile(entry.DataStream, target, copyBuffer, cancellationToken);
                 partialFile = null;
 
                 TrySetLastWriteTime(target, entry.ModificationTime.UtcDateTime, isDirectory: false);
@@ -493,8 +520,32 @@ public static class TarZstArchive
         }
         finally
         {
+            System.Buffers.ArrayPool<byte>.Shared.Return(copyBuffer);
             await data.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// 스트림의 남은 내용을 새 파일로 쓴다. 동기 입출력을 쓴다: 작업이 한 줄로 흘러가서 쓰는 동안 할 다른 일이 없고,
+    /// 작은 파일 쓰기는 파일 캐시에 복사하고 바로 돌아오므로 비동기의 완료 통지·스레드 전환 비용이 더 크다
+    /// (작은 파일 7,460개 기준 4.2초 → 3.7초). 그래서 이 메서드를 부르는 해제 작업은 UI 스레드에서 돌리면 안 된다.
+    /// 취소는 버퍼 한 번 분량(1MB)마다 확인한다.
+    /// </summary>
+    /// <returns>쓴 바이트 수.</returns>
+    private static long WriteFile(Stream? source, string target, byte[] buffer, CancellationToken ct)
+    {
+        using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, PerEntryFileBufferSize);
+        if (source is null) return 0;
+
+        long total = 0;
+        int n;
+        while ((n = source.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            output.Write(buffer, 0, n);
+            total += n;
+        }
+        return total;
     }
 
     /// <summary>
@@ -557,11 +608,14 @@ public static class TarZstArchive
                 {
                     current = target;
                     partialFile = target;
-                    await using (var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None,
-                                     FileBufferSize, FileOptions.Asynchronous))
+                    byte[] copyBuffer = System.Buffers.ArrayPool<byte>.Shared.Rent(CopyBufferSize);
+                    try
                     {
-                        await data.CopyToAsync(output, FileBufferSize, ct).ConfigureAwait(false);
-                        bytes = output.Length;
+                        bytes = WriteFile(data, target, copyBuffer, ct);
+                    }
+                    finally
+                    {
+                        System.Buffers.ArrayPool<byte>.Shared.Return(copyBuffer);
                     }
                     partialFile = null;
                     TrySetLastWriteTime(target, modifiedUtc, isDirectory: false);
