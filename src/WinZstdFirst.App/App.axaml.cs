@@ -25,10 +25,13 @@ public partial class App : Application
 
     private static Window CreateStartupWindow(StartupCommand cmd) => cmd.Verb switch
     {
-        Verb.Compress => new CompressWindow(cmd.Paths),
-        Verb.CompressQuick => new ProgressWindow(Operations.QuickCompress(cmd.Paths), autoCloseOnCleanSuccess: true),
+        Verb.Compress => new CompressWindow(cmd.Paths, cmd.TargetDirectory),
+        Verb.CompressQuick => new ProgressWindow(Operations.QuickCompress(cmd.Paths, cmd.TargetDirectory), autoCloseOnCleanSuccess: true),
         Verb.Extract => new ExtractWindow(cmd.Paths[0]),
-        Verb.ExtractQuick => new ProgressWindow(Operations.QuickExtract(cmd.Paths[0]), autoCloseOnCleanSuccess: true),
+        // --to 없이는 압축 파일 옆의 이름 폴더에 푼다. --to만 있으면 그 폴더에 바로, --subfolder가 붙으면 그 아래 이름 폴더에 푼다.
+        Verb.ExtractQuick => new ProgressWindow(
+            Operations.QuickExtract(cmd.Paths[0], cmd.TargetDirectory, intoNamedFolder: cmd.TargetDirectory is null || cmd.Subfolder),
+            autoCloseOnCleanSuccess: true),
         Verb.Open => new ExplorerWindow(cmd.Paths[0]),
         _ => new MainWindow(cmd.Message),
     };

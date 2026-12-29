@@ -1,6 +1,6 @@
 # COM 셸 확장 설계안
 
-상태: **설계만 함. 구현은 나중.** (2026-12-29 작성)
+상태: **1~6절을 구현했다**(2026-12-29, 브랜치 `ShellExtensionDLL`). DLL을 직접 로드하는 검사로 메뉴 항목과 exe 실행까지 확인했다. **탐색기에 실제로 등록해서 써 보는 확인은 아직 하지 않았다.** 구현하면서 설계와 달라진 점은 [10절](#10-구현하면서-정한-것)에 적는다.
 
 목표는 두 가지다.
 
@@ -24,7 +24,7 @@ Windows 11 최상위 메뉴는 같은 기술 위에 서명·패키징이 더 필
 | 상황에 따라 메뉴 바꾸기 | 거의 불가능 | 가능(예: 압축 파일일 때만 "풀기") |
 | 관리자 권한 | 불필요(HKCU) | 불필요(HKCU) |
 | 버그가 나면 | 우리 exe만 죽음 | **탐색기가 죽을 수 있음** |
-| 배포 파일 | exe 하나 | exe + DLL |
+| 배포 파일 | exe 하나 | exe 하나(DLL은 exe 안에 있다가 등록할 때 디스크로 꺼냄) |
 
 마지막 두 줄이 이 작업의 비용이다.
 
@@ -72,7 +72,7 @@ WinZstdFirst.exe: 평소처럼 진행 창을 띄우고 작업
 
 ### 0.7초 대기가 없어지는 이유
 
-`Initialize`가 선택 목록 **전체**를 한 번에 주기 때문이다. 일반 우클릭 메뉴도 verb 대신 같은 DLL(`ContextMenuHandlers`)로 바꾸면, exe는 한 번만 실행되고 `SingleInstanceCollector`(Mutex + 파이프로 모으기)는 필요 없어진다.
+`Initialize`가 선택 목록 **전체**를 한 번에 주기 때문이다. 일반 우클릭 메뉴도 verb 대신 같은 DLL(`ContextMenuHandlers`)로 바꾸면, exe는 한 번만 실행된다. `SingleInstanceCollector`(Mutex + 파이프로 모으기)는 대비책인 verb 방식에서만 쓰이게 된다.
 
 ### 경로 목록을 exe에 넘기는 방법
 
@@ -82,38 +82,78 @@ WinZstdFirst.exe: 평소처럼 진행 창을 띄우고 작업
 |---|---|
 | 명령줄 인자 | 간단하지만 길이 제한에 걸린다. |
 | 임시 파일에 목록을 쓰고 경로만 넘김 | 간단하지만 이 프로젝트의 "임시 파일 없이" 취지와 어긋난다. |
-| **이름 있는 파이프** | DLL이 파이프를 만들고 exe를 `--paths-from-pipe <이름>`으로 실행한다. exe의 파이프 읽기 코드는 이미 있다. **권장.** |
+| **이름 있는 파이프** | DLL이 파이프를 만들고 exe를 `--paths-from-pipe <이름>`으로 실행한다. exe의 파이프 읽기 코드는 이미 있다. **이것으로 정함.** |
 
 ## 4. 무엇으로 만들 것인가
 
+**결정: C++로 만든다.** (2026-12-29)
+
 | 선택지 | 장점 | 단점 |
 |---|---|---|
-| **C# + Native AOT** | 언어가 하나로 유지된다. .NET 런타임을 탐색기에 올리지 않는다(런타임 없이 도는 네이티브 DLL로 컴파일됨). | COM 인프로세스 서버를 AOT로 만드는 예제가 적다. `DllGetClassObject`를 `[UnmanagedCallersOnly]`로 내보내고 `IClassFactory`를 직접 구현해야 한다. DLL이 2MB 안팎. |
-| C++ | 셸 확장의 표준 방식. 자료가 가장 많고 DLL이 100KB대. | 언어·빌드 도구가 하나 더 생긴다(VS의 C++ 워크로드 필요). |
+| **C++** (선택) | 셸 확장의 표준 방식. 자료와 사례가 가장 많다(PowerToys, NanaZip 등). DLL이 작고 탐색기에 주는 부담이 거의 없다. | 언어·빌드 도구가 하나 더 생긴다(VS의 "C++를 사용한 데스크톱 개발" 워크로드 필요). |
+| C# + Native AOT | 언어가 하나로 유지된다. .NET 런타임 전체와 JIT를 탐색기에 올리지 않는다. | 아래 비교표 참고. COM 인프로세스 서버를 AOT로 만든 예제가 드물어서 막혔을 때 탐색기 안에서 디버깅하는 비용이 크다. |
 | 일반 .NET DLL(comhost) | 가장 쉽다. | **탐색기 안에 .NET 런타임이 통째로 올라간다.** 탐색기 시작이 느려지고 메모리를 차지한다. 하지 않는다. |
 
-**권장: C# Native AOT로 시작하고, COM 연결부에서 막히면 C++로 바꾼다.** 어느 쪽이든 DLL이 하는 일이 작아서(경로 읽기, 메뉴 넣기, exe 실행) 다시 쓰는 비용이 크지 않다.
+### C++와 Native AOT 비교
 
-C#으로 할 때 쓰는 것:
-- `[GeneratedComInterface]` / `[GeneratedComClass]` (.NET 8 이상): 인터페이스 정의에서 COM 연결 코드를 컴파일 때 만들어 준다. AOT와 호환된다.
-- 프로젝트 설정 `PublishAot=true`, `OutputType=Library` → 네이티브 DLL이 나온다.
+수치는 측정값이 아니라 예상이다.
+
+| | C++ | C# Native AOT |
+|---|---|---|
+| DLL 크기 | 100KB대 | 1~3MB |
+| 처음 로드할 때 | 사실상 0 | 런타임 초기화(GC 힙 준비 등)로 수십 ms 예상 |
+| 로드 후 우클릭마다 | 차이 거의 없음 | 차이 거의 없음 |
+| 메모리 | 수십 KB | GC 힙과 GC 스레드로 수 MB |
+| DLL 내리기 | 가능 | **불가능**(AOT 라이브러리는 언로드를 지원하지 않음) |
+
+C++를 고른 이유:
+
+- **탐색기만 로드하는 것이 아니다.** 파일 열기 대화상자에서 우클릭하면 메모장이든 다른 앱이든 그 프로세스 안에 우리 DLL이 올라간다. AOT면 그 프로세스마다 GC 힙과 스레드가 생기고, 언로드가 안 되어 프로세스가 끝날 때까지 남는다.
+- **남의 프로세스 안에서 도는 코드다.** 검증된 방식과 참고할 사례가 많은 쪽이 안전하다.
+- **코드가 작다.** 200~300줄 정도이고 한 번 만들면 거의 고칠 일이 없어서, 언어가 하나 늘어나는 부담이 크지 않다.
+
+AOT로도 우클릭이 눈에 띄게 느려지지는 않는다(초기화는 프로세스당 한 번). 속도보다 위 세 가지가 이유다.
+
+### C++ 빌드 설정
+
+- **CRT를 정적으로 링크한다(`/MT`). (결정)** 그래야 사용자 PC에 VC++ 재배포 패키지가 없어도 DLL이 로드된다. 단점은 [아래](#mt의-단점)에 적는다.
+- **`dotnet build`는 `.vcxproj`를 빌드하지 못한다.** DLL 프로젝트를 `WinZstdFirst.sln`에 넣으면 `dotnet build WinZstdFirst.sln`이 실패한다. 솔루션 밖에 두고 `msbuild`로 따로 빌드한 뒤 결과물을 exe의 리소스로 넣는다.
+- ATL/WRL 같은 라이브러리 없이 순수 Win32 COM으로 쓴다(인터페이스 2개, 클래스 팩토리 1개뿐이다).
+
+### `/MT`의 단점
+
+CRT는 `memcpy`, `new`, 예외 처리 같은 C/C++ 기본 기능의 구현이다. `/MT`는 이 코드를 우리 DLL 안에 넣고, `/MD`(VS 기본값)는 별도 DLL(`vcruntime140.dll`, `msvcp140.dll`)에서 가져온다. 뒤의 두 파일은 Windows에 기본으로 들어 있지 않아서 `/MD`는 쓸 수 없다(없으면 오류 창도 없이 메뉴만 안 나타난다).
+
+`/MT`로 생기는 단점:
+
+- **CRT 보안 패치가 자동으로 오지 않는다.** `/MD`면 Windows Update로 고쳐지지만 `/MT`는 다시 빌드해서 배포해야 한다. 우리 DLL은 외부 입력을 파싱하지 않고 경로 문자열만 다루므로 위험은 작다.
+- **DLL이 커진다.** 20KB 안팎이 100KB대가 된다.
+- **DLL이 자기만의 힙을 갖는다.** 우리가 `new`로 잡은 메모리를 탐색기가 해제하거나 그 반대가 되면 깨진다. 경계를 넘는 메모리는 `CoTaskMemAlloc`으로 잡는다.
+
+**나중에 고려할 것(우선순위 낮음): 하이브리드 CRT.** VC 런타임과 C++ 라이브러리만 정적으로 넣고, Windows에 항상 있는 UCRT(`ucrtbase.dll`)는 동적으로 쓴다. `/MT`에 링커 옵션 `/NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib`를 더하면 된다. 재배포 패키지 없이도 UCRT 부분은 Windows Update로 패치되고 DLL이 수십 KB 작아진다. 위의 첫 두 단점을 줄여 준다.
 
 ## 5. 등록 (관리자 권한 없이, HKCU)
 
 ```
-HKCU\Software\Classes\CLSID\{우리-GUID}
+; CLSID는 둘이다(일반 우클릭용, 드래그 앤 드롭용). 둘 다 같은 DLL을 가리킨다.
+HKCU\Software\Classes\CLSID\{일반-GUID}   와   {드롭-GUID}
     (기본값) = "WinZstdFirst Shell Extension"
     InprocServer32
-        (기본값)       = "C:\...\WinZstdShell.dll"
+        (기본값)       = "C:\...\WinZstdShell.<해시>.dll"
         ThreadingModel = "Apartment"
 
 ; 우클릭 드래그 앤 드롭 (놓는 대상이 폴더/드라이브일 때)
-HKCU\Software\Classes\Directory\shellex\DragDropHandlers\WinZstdFirst = "{우리-GUID}"
-HKCU\Software\Classes\Drive\shellex\DragDropHandlers\WinZstdFirst     = "{우리-GUID}"
+HKCU\Software\Classes\Directory\shellex\DragDropHandlers\WinZstdFirst = "{드롭-GUID}"
+HKCU\Software\Classes\Drive\shellex\DragDropHandlers\WinZstdFirst     = "{드롭-GUID}"
 
-; 일반 우클릭 (verb를 대체할 때)
-HKCU\Software\Classes\*\shellex\ContextMenuHandlers\WinZstdFirst         = "{우리-GUID}"
-HKCU\Software\Classes\Directory\shellex\ContextMenuHandlers\WinZstdFirst = "{우리-GUID}"
+; 일반 우클릭의 압축 메뉴 (지금의 압축 verb를 대체)
+HKCU\Software\Classes\*\shellex\ContextMenuHandlers\WinZstdFirst         = "{일반-GUID}"
+HKCU\Software\Classes\Directory\shellex\ContextMenuHandlers\WinZstdFirst = "{일반-GUID}"
+
+; DLL이 읽는 설정: exe 경로와 메뉴 글자([등록]할 때의 언어)
+HKCU\Software\WinZstdFirst\Shell
+    ExePath = "C:\...\WinZstdFirst.exe"
+    Compress, CompressQuick, CompressHere, CompressHereDialog, ExtractHere, ExtractHereSubfolder = 메뉴 글자
 ```
 
 지금의 `ShellIntegration.Register/Unregister`에 이 키들을 더하면 된다. 메인 창의 [등록]/[해제] 버튼은 그대로 쓴다.
@@ -122,12 +162,16 @@ HKCU\Software\Classes\Directory\shellex\ContextMenuHandlers\WinZstdFirst = "{우
 
 ### 단일 exe와 함께 배포하기
 
+**결정: DLL을 exe 안에 리소스로 넣어 배포한다.**
+
 DLL은 탐색기가 직접 로드하므로 **디스크에 실제 파일로 있어야 한다.** exe 안에만 있으면 안 된다.
 
-- DLL을 exe 안에 리소스로 넣어 두고, [등록]을 누를 때 `%LOCALAPPDATA%\WinZstdFirst\WinZstdShell.<버전>.dll`로 꺼낸 뒤 그 경로를 등록한다. 사용자가 받는 파일은 여전히 exe 하나다.
-- **파일 이름에 버전을 넣는 이유**: 탐색기가 DLL을 잡고 있으면 덮어쓸 수 없다. 새 버전은 새 이름으로 쓰고 레지스트리만 바꾸면, 탐색기를 다시 시작하지 않아도 다음부터 새 DLL이 쓰인다. 예전 파일은 다음 등록 때 지운다.
+- DLL을 exe 안에 리소스로 넣어 두고, [등록]을 누를 때 `%LOCALAPPDATA%\WinZstdFirst\WinZstdShell.<해시>.dll`로 꺼낸 뒤 그 경로를 등록한다. 사용자가 받는 파일은 여전히 exe 하나다.
+- **파일 이름에 DLL 내용의 해시를 넣는 이유**: 탐색기가 DLL을 잡고 있으면 덮어쓸 수 없다. 내용이 바뀐 DLL은 새 이름으로 쓰고 레지스트리만 바꾸면, 탐색기를 다시 시작하지 않아도 다음부터 새 DLL이 쓰인다. 예전 파일은 다음 등록 때 지운다.
 - [해제]는 레지스트리를 지우고, DLL 파일은 지울 수 있으면 지운다(탐색기가 잡고 있으면 다음 기회에).
-- x64 DLL만 만든다. ARM64 Windows를 지원하려면 ARM64 DLL이 따로 필요하다.
+- **x64 DLL만 만든다. ARM64 Windows는 고려하지 않는다.** ARM64를 위한 코드나 별도 처리를 두지 않는다.
+- **DLL은 게시할 때 `msbuild`로 빌드한다.** `SingleExe` 게시 프로필이 DLL을 먼저 빌드해서 exe 리소스로 넣는다. 게시하는 PC에 C++ 워크로드가 있어야 한다. 빌드한 DLL을 저장소에 넣어 두지 않는다.
+  - (안) `dotnet build`/`dotnet run`으로 만든 개발용 exe에는 DLL이 없다. 이 exe에서 [등록]을 누르면 DLL이 없는 것을 등록 실패로 보고 verb 방식으로 등록한다.
 
 ### 탐색기 안에서 지킬 것
 
@@ -142,16 +186,40 @@ DLL의 버그는 탐색기를 죽인다. 그래서 규칙이 있다.
 
 - 새 인자: `--paths-from-pipe <이름>`(경로 목록을 파이프로 받기), `--to <폴더>`(결과를 놓을 폴더. 드래그 앤 드롭의 "여기에"가 이것이다).
 - 지금의 빠른 압축은 결과를 원본 옆에 두고, 빠른 해제는 압축 파일 옆에 둔다. `--to`가 있으면 그 폴더에 둔다.
-- 일반 우클릭까지 DLL로 바꾸면 `SingleInstanceCollector`와 verb 등록 코드를 지울 수 있다. 다만 DLL 등록에 실패했을 때의 대비책으로 verb 방식을 남겨 둘지는 그때 정한다.
+- `SingleInstanceCollector`와 verb 등록 코드는 대비책으로 남긴다(아래).
 
-### 드래그 앤 드롭 메뉴 항목(안)
+### DLL 등록에 실패하면 verb 방식으로 (결정)
+
+[등록]은 DLL 방식을 먼저 시도하고, 실패하면 지금의 verb 방식으로 등록한다.
+
+- **실패로 보는 경우(안)**: DLL을 디스크에 꺼내지 못함(백신 차단, 쓰기 실패), 레지스트리 쓰기 실패, 꺼낸 DLL을 exe가 직접 `LoadLibrary`해서 `DllGetClassObject`를 불러 봤는데 실패함. 마지막 검사는 탐색기가 로드하지 못할 DLL을 미리 걸러내기 위한 것이다.
+- **같은 메뉴를 두 방식으로 동시에 등록하지 않는다.** 둘 다 있으면 항목이 두 번 나온다. DLL이 맡는 메뉴의 verb 키는 지우고 등록한다.
+- 드래그 앤 드롭 메뉴는 verb로 만들 수 없으므로, 대비책으로 넘어가면 그 메뉴는 없다.
+- **[해제]**: 지금처럼 정해진 키 목록을 지우는 방식 그대로다. 목록에 CLSID 키와 `shellex` 핸들러 키를 더하고, 꺼내 둔 DLL 파일을 지우는 처리만 추가한다. 어느 방식으로 등록했는지 따지지 않고 두 방식의 키를 모두 지운다.
+
+### 드래그 앤 드롭 메뉴 항목 (승인됨)
 
 | 끌어온 것 | 메뉴 항목 | exe 실행 |
 |---|---|---|
-| 파일/폴더(아무거나) | 여기에 tar.zst로 압축 | `compress-quick --to <놓은 폴더>` |
+| 아래 경우가 아닌 전부 | 여기에 tar.zst로 압축 | `compress-quick --to <놓은 폴더>` |
 | | 여기에 압축... | `compress --to <놓은 폴더>` (옵션 창) |
 | 압축 파일(`.zst`/`.tzst`) 1개 | 여기에 풀기 | `extract-quick --to <놓은 폴더>` (폴더 안 만듦) |
 | | 여기에 풀기 (이름 폴더) | `extract-quick --to <놓은 폴더> --subfolder` |
+
+압축 파일 1개만 끌어왔을 때는 압축 항목을 넣지 않는다(아래 규칙).
+
+### 일반 우클릭 메뉴 나누기 (결정)
+
+| 메뉴 | 방식 | 등록 위치 |
+|---|---|---|
+| tar.zst로 압축..., tar.zst로 바로 압축 | **DLL** | `*`, `Directory`의 `ContextMenuHandlers` |
+| 여기에 풀기 (이름 폴더), 압축 풀기..., tar.zst 내용 보기 | verb(지금 그대로) | `SystemFileAssociations\.zst`, `.tzst` |
+
+풀기·내용 보기는 이미 확장자별로 등록되고 파일 하나만 다루므로 verb로 충분하다.
+
+**압축 메뉴를 숨기는 조건: 고른 것이 1개이고 그것이 압축 파일(`.zst`/`.tzst`)일 때만.** 일반 우클릭과 드래그 앤 드롭에 같은 규칙을 쓴다. 압축 파일을 여러 개 골랐거나 일반 파일과 섞어 골랐으면 압축 메뉴가 나온다. 판별은 확장자만 본다(파일을 열지 않는다).
+
+verb 대비책으로 등록된 경우에는 숨기지 못하고 지금처럼 항상 나온다.
 
 ### 개발·디버깅 방법
 
@@ -160,6 +228,8 @@ DLL의 버그는 탐색기를 죽인다. 그래서 규칙이 있다.
 - 탐색기가 계속 죽으면: `reg delete`로 `InprocServer32` 키를 지우면 DLL이 더 이상 로드되지 않는다. 이 복구 명령을 README에 적어 둔다.
 
 ## 7. Windows 11 최상위 메뉴 (별도 단계)
+
+**보류.** 아래는 다시 검토할 때를 위한 기록이다.
 
 Windows 11의 새 우클릭 메뉴(최상위)는 `IContextMenu`를 보여주지 않는다. 조건이 둘 더 있다.
 
@@ -170,16 +240,76 @@ Windows 11의 새 우클릭 메뉴(최상위)는 `IContextMenu`를 보여주지 
 
 ## 8. 작업 순서(안)
 
-1. 빈 셸 확장 DLL: 등록하면 드래그 앤 드롭 메뉴에 "테스트" 항목 하나가 나오는 것까지. (COM 연결부가 가장 어렵다. 여기서 C#/C++를 확정한다.)
+1. 빈 셸 확장 DLL: 등록하면 드래그 앤 드롭 메뉴에 "테스트" 항목 하나가 나오는 것까지. (COM 연결부가 가장 어렵다.)
 2. `Initialize`에서 경로 목록과 대상 폴더 읽기, 메뉴 항목 4개.
 3. exe에 `--to`, `--paths-from-pipe` 추가. DLL이 exe를 실행.
-4. [등록]/[해제]에 DLL 꺼내기·등록·정리 추가. 단일 exe에 DLL 포함.
-5. (선택) 일반 우클릭도 DLL로 옮기고 0.7초 대기 제거.
-6. (별도) Windows 11 최상위 메뉴: `IExplorerCommand` + sparse package + 서명.
+4. [등록]/[해제]에 DLL 꺼내기·등록·정리, verb 대비책 추가. 게시 프로필에 `msbuild` 단계를 넣어 단일 exe에 DLL 포함.
+5. 일반 우클릭의 압축 메뉴를 DLL로 옮기고 0.7초 대기 제거. 압축 파일 1개만 골랐을 때 압축 메뉴 숨김.
+6. (보류) Windows 11 최상위 메뉴: `IExplorerCommand` + sparse package + 서명.
 
-## 9. 미리 정해야 할 것
+## 9. 결정 현황
 
-- C# Native AOT로 갈지 C++로 갈지 (권장: AOT로 시작)
-- 일반 우클릭까지 DLL로 옮길지, 드래그 앤 드롭만 DLL로 할지 (권장: 드래그 앤 드롭 먼저, 안정되면 일반 우클릭)
-- DLL 등록에 실패했을 때 verb 방식을 대비책으로 남길지
-- 코드 서명 인증서를 살지 (Windows 11 최상위 메뉴를 할 때만 필요)
+### 정한 것 (2026-12-29)
+
+| 항목 | 결정 |
+|---|---|
+| 언어 | C++ ([4절](#4-무엇으로-만들-것인가)) |
+| CRT 링크 | `/MT` 정적 링크 |
+| 경로 목록 전달 | 이름 있는 파이프 |
+| 배포 | DLL을 exe 리소스에 넣고 등록할 때 꺼냄 |
+| 드래그 앤 드롭 메뉴 항목 | 6절의 표대로 |
+| DLL 등록 실패 시 | verb 방식으로 등록 |
+| Windows 11 최상위 메뉴 | 보류(코드 서명 인증서도 함께 보류) |
+| DLL이 맡는 메뉴 | 드래그 앤 드롭 + 일반 우클릭의 압축 메뉴. 풀기·내용 보기는 verb |
+| 압축 메뉴 숨김 | 고른 것이 1개이고 압축 파일일 때만. 드래그 앤 드롭도 동일 |
+| ARM64 Windows | 고려하지 않음. 별도 처리 없음 |
+| DLL 빌드 시점 | 게시할 때 `msbuild`로 |
+
+### 아직 정해야 할 것
+
+없음. 구현하면서 생기는 것은 `docs/DECISIONS.md`에 적는다.
+
+### 나중에 고려할 것
+
+- 하이브리드 CRT (우선순위 낮음, [4절](#mt의-단점))
+- Windows 11 최상위 메뉴 ([7절](#7-windows-11-최상위-메뉴-별도-단계))
+
+## 10. 구현하면서 정한 것
+
+설계에 없어서 구현할 때 임의로 정한 것이다. 바꾸고 싶으면 알려주면 된다.
+
+| 항목 | 정한 내용 | 이유 |
+|---|---|---|
+| 꺼낸 DLL의 파일 이름 | 버전 대신 **내용의 해시**(`WinZstdShell.<16자리>.dll`) | 버전을 올리지 않고 DLL만 고쳐도 새 이름이 된다. 같은 이름이 있으면 이미 같은 내용이라 다시 쓰지 않는다. |
+| CLSID | **둘**(일반 우클릭용, 드래그 앤 드롭용) | `Initialize`가 받는 폴더 값만으로는 두 경우를 확실히 구분할 수 없다. |
+| DLL이 exe 경로와 메뉴 글자를 아는 방법 | `HKCU\Software\WinZstdFirst\Shell`에서 읽는다. [등록]이 그때의 언어로 적는다. | 번역을 exe 한 곳에만 둔다(verb 방식도 등록할 때의 언어로 적는다). 값이 없으면 DLL에 든 한국어 글자를 쓴다. |
+| 메뉴 아이콘 | exe의 아이콘을 메뉴 항목 옆에 그린다 | verb 방식에서 보이던 아이콘을 유지한다. |
+| 파이프로 넘기는 시점 | `InvokeCommand`는 파이프를 만들고 exe를 실행한 뒤 바로 돌아온다. 경로 쓰기는 **DLL 안의 별도 스레드**가 한다(연결·쓰기 각각 최대 30초). | exe가 뜰 때까지 탐색기 화면을 멈추지 않으려는 것이다. 스레드가 도는 동안 DLL이 내려가지 않게 모듈 참조를 하나 잡는다. |
+| 파이프 접근 권한 | 만든 사용자만 접근할 수 있고 원격 접속은 거부한다 | 다른 사용자가 경로 목록을 읽지 못하게 한다. |
+| 압축 파일 판별(DLL) | 이름이 `.zst` 또는 `.tzst`로 끝나는지만 본다 | 풀기 verb가 등록되는 확장자와 같다. 파일인지 폴더인지는 확인하지 않는다(디스크를 건드리지 않으려는 것). |
+| `extract-quick --to <폴더>` | 그 폴더에 **바로** 푼다. 같은 이름의 파일이 있으면 충돌 대화상자가 묻는다. `--subfolder`가 붙으면 그 아래 이름 폴더에 풀고, 이중 폴더 줄이기도 적용한다. | 6절 표의 "폴더 안 만듦"을 그대로 따랐다. |
+| `compress --to <폴더>` | 압축 창의 기본 저장 위치만 그 폴더로 바꾼다 | 사용자가 창에서 다시 고칠 수 있다. |
+| 메인 창의 안내 | exe는 같은데 이 exe의 DLL이 등록되어 있지 않으면 "드래그 앤 드롭 메뉴는 등록되어 있지 않습니다"를 보여주고 버튼을 [다시 등록]으로 바꾼다 | 예전 버전으로 등록한 사용자가 새 메뉴를 추가할 수 있게 한다. |
+| 등록 실패 안내 | verb 대비책으로 넘어가면 등록 결과 문장에 이유를 함께 보여준다 | 드래그 앤 드롭 메뉴가 왜 없는지 알 수 있게 한다. |
+| 등록 여부 판단 | 풀기·내용 보기 verb의 명령줄로 판단한다(전에는 압축 verb) | 두 방식 모두에서 등록되는 키이기 때문이다. |
+| 프로젝트 위치 | `src/WinZstdFirst.Shell/`. 빈 `Directory.Build.props`를 두어 루트의 .NET용 설정이 적용되지 않게 한다 | |
+| 도구 집합 | `$(DefaultPlatformToolset)` | VS를 바꿔도(2022 → 2026) 고칠 필요가 없다. |
+
+### 직접 확인해야 하는 것
+
+탐색기에 등록하는 일은 사용자의 탐색기 설정을 바꾸므로 Claude가 하지 않았다. 게시한 exe에서 [등록]을 누른 뒤 확인한다.
+
+- 파일 여러 개 우클릭 → "더 많은 옵션 표시"에 압축 메뉴 2개가 나오고, 고르면 기다림 없이 창이 하나만 뜨는지
+- `.tar.zst` 1개 우클릭 → 압축 메뉴가 없고 풀기·내용 보기만 나오는지
+- 오른쪽 버튼으로 끌어다 폴더에 놓기 → "여기에 tar.zst로 압축", "여기에 압축..." (압축 파일 1개면 "여기에 풀기" 2개)
+- [해제] 뒤 메뉴가 모두 사라지는지
+
+탐색기가 계속 죽으면 아래 두 줄로 DLL이 더 이상 로드되지 않게 한다.
+
+```powershell
+reg delete "HKCU\Software\Classes\CLSID\{BF30C01B-4662-4D28-932E-5220B4F11B68}" /f
+```
+
+```powershell
+reg delete "HKCU\Software\Classes\CLSID\{31822819-4655-44EF-80DC-93FF889D529F}" /f
+```

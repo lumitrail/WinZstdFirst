@@ -39,4 +39,21 @@
     <ProjectReference Include="..\WinZstdFirst.Core\WinZstdFirst.Core.csproj" />
   </ItemGroup>
 
+  <!-- 탐색기 셸 확장 DLL(C++, src\WinZstdFirst.Shell)을 exe 안에 리소스로 넣는다. [등록]할 때 디스크로 꺼낸다.
+       - 게시 프로필(SingleExe)은 BuildShellDll=true로 DLL을 먼저 빌드한다(C++ 워크로드 필요).
+       - 그 외 빌드는 이미 빌드된 DLL이 있을 때만 넣는다. 없으면 [등록]이 레지스트리 verb 방식으로 등록한다.
+       직접 빌드: pwsh tools\build-shell.ps1 -->
+  <PropertyGroup>
+    <ShellDllPath>$(MSBuildThisFileDirectory)..\WinZstdFirst.Shell\bin\x64\Release\WinZstdShell.dll</ShellDllPath>
+  </PropertyGroup>
+  <Target Name="IncludeShellDll" BeforeTargets="BeforeBuild">
+    <Exec Condition="'$(BuildShellDll)' == 'true'"
+          Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)..\..\tools\build-shell.ps1&quot;" />
+    <Error Condition="'$(BuildShellDll)' == 'true' And !Exists('$(ShellDllPath)')"
+           Text="셸 확장 DLL이 없습니다: $(ShellDllPath)" />
+    <ItemGroup Condition="Exists('$(ShellDllPath)')">
+      <EmbeddedResource Include="$(ShellDllPath)" LogicalName="WinZstdShell.dll" Link="WinZstdShell.dll" />
+    </ItemGroup>
+  </Target>
+
 </Project>

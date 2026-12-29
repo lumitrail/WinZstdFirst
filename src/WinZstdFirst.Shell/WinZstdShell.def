@@ -1,0 +1,4 @@
+LIBRARY WinZstdShell
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow   PRIVATE
