@@ -28,10 +28,10 @@ public partial class ProgressWindow : Window
         Opened += async (_, _) => await RunAsync();
         Closing += OnClosing;
 
-        // 선택은 저장하지 않는다. 창을 열 때마다 꺼진 상태로 시작한다.
-        YieldBox.IsCheckedChanged += (_, _) =>
+        // 선택은 저장하지 않는다. 창을 열 때마다 꺼진 상태(낮은 우선순위)로 시작한다.
+        HighPriorityBox.IsCheckedChanged += (_, _) =>
         {
-            if (_running) SetYield(YieldBox.IsChecked == true);
+            if (_running) SetYield(HighPriorityBox.IsChecked != true);
         };
     }
 
@@ -40,7 +40,8 @@ public partial class ProgressWindow : Window
     private bool _yielding;
 
     /// <summary>
-    /// CPU 양보: 프로세스 우선순위를 "보통 이하"로 내린다. zstd 작업 스레드도 함께 낮아진다.
+    /// CPU 양보(기본): 프로세스 우선순위를 "보통 이하"로 내린다. zstd 작업 스레드도 함께 낮아진다.
+    /// '작업 우선 순위 높게'를 체크하면 양보를 끄고 "보통"으로 돌린다("높음"으로 올리지는 않는다).
     /// 스레드 수는 압축을 시작한 뒤에는 바꿀 수 없지만, 우선순위는 작업 중에도 바꿀 수 있다.
     /// </summary>
     private void SetYield(bool on)
@@ -64,7 +65,7 @@ public partial class ProgressWindow : Window
         if (_operation is null) return;
         _running = true;
         _elapsed.Start();
-        SetYield(YieldBox.IsChecked == true);
+        SetYield(HighPriorityBox.IsChecked != true);
 
         // Progress<T>는 생성된 스레드(UI)의 동기화 컨텍스트로 콜백한다.
         var progress = new Progress<ArchiveProgress>(OnProgress);
@@ -94,7 +95,7 @@ public partial class ProgressWindow : Window
             _running = false;
             _elapsed.Stop();
             SetYield(false);
-            YieldBox.IsVisible = false;
+            HighPriorityBox.IsVisible = false;
         }
 
         if (_closeRequested) Close();

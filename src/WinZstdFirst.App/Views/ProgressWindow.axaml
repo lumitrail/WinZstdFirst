@@ -17,8 +17,8 @@
     <ListBox x:Name="DetailsList" IsVisible="False" MaxHeight="220" FontSize="12" />
 
     <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
-      <CheckBox x:Name="YieldBox" Content="{l:T 'CPU 양보'}" VerticalAlignment="Center"
-                ToolTip.Tip="{l:T '압축 우선순위를 낮춰서 다른 프로그램이 CPU를 먼저 쓰게 합니다. 다른 프로그램이 한가하면 속도는 그대로입니다. 작업 중에도 바꿀 수 있습니다.'}" />
+      <CheckBox x:Name="HighPriorityBox" Content="{l:T '작업 우선 순위 높게'}" VerticalAlignment="Center"
+                ToolTip.Tip="{l:T '기본으로는 우선순위를 낮춰서 다른 프로그램이 CPU를 먼저 쓰게 합니다(다른 프로그램이 한가하면 속도는 그대로입니다). 체크하면 다른 프로그램과 같은 보통 우선순위로 작업합니다. 작업 중에도 바꿀 수 있습니다.'}" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
         <Button x:Name="RevealButton" Content="{l:T '폴더 열기'}" IsVisible="False" Click="OnReveal" />
         <Button x:Name="CancelButton" Content="{l:T '취소'}" MinWidth="88" HorizontalContentAlignment="Center" Click="OnCancel" />

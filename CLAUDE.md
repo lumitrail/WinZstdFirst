@@ -48,7 +48,7 @@ src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compr
   - `Operations`: UI 흐름(빠른 압축/해제 등)을 `ArchiveOperation` 대리자로 정의한다. `ProgressWindow`가 이를 `Task.Run`으로 실행한다. 작업 안의 대화상자는 `OperationContext`가 UI 스레드로 넘겨서 띄운다.
   - `ShellIntegration`: HKCU 레지스트리에 우클릭 메뉴를 등록/해제한다. 압축 메뉴와 우클릭 드래그 앤 드롭 메뉴는 셸 확장 DLL로, 풀기·내용 보기는 verb로 등록한다. DLL은 exe 안의 리소스(`WinZstdShell.dll`)를 `%LOCALAPPDATA%\WinZstdFirst\WinZstdShell.<해시>.dll`로 꺼내 쓴다. DLL을 등록하지 못하면 압축 메뉴도 verb로 등록한다(대비책). 설계와 결정은 `docs/SHELL-EXTENSION-DESIGN.md`.
   - `ShellPipe`: 셸 확장 DLL이 이름 있는 파이프로 넘기는 경로 목록을 읽는다. 이때는 `SingleInstanceCollector`를 거치지 않는다(verb 대비책에서만 쓴다).
-  - `Notifier`: 진행 창이 자동으로 닫힐 때 띄우는 Windows 알림. 'CPU 양보' 선택은 저장하지 않는다(작업마다 꺼진 상태로 시작).
+  - `Notifier`: 진행 창이 자동으로 닫힐 때 띄우는 Windows 알림. 작업은 기본으로 낮은 우선순위("보통 이하")로 시작하고, 진행 창의 '작업 우선 순위 높게'를 켜면 "보통"이 된다. 이 선택은 저장하지 않는다(작업마다 꺼진 상태로 시작).
   - 다국어: 사용자에게 보이는 문자열은 한국어 원문을 키로 `L.T("...")`(코드, `WinZstdFirst.Core.L`) 또는 `{l:T '...'}`(XAML)로 쓴다. 번역은 `Lang/<언어>.json`이 exe에 리소스로 들어가고 `Localization.Initialize()`가 읽는다. 문자열을 추가·수정하면 `Lang/en.json`도 고치고 `pwsh tools\check-lang.ps1`로 검사한다. 보간 문자열 대신 `L.T("… {0}", 값)`을 쓴다.
   - 아이콘: `Assets/app.ico`는 `tools/make-icon.ps1`로 만든다(BOM 있는 UTF-8로 저장해야 Windows PowerShell에서 돈다).
   - 창: `MainWindow`(홈), `CompressWindow`, `ExtractWindow`, `ExplorerWindow`(내용 보기), `ProgressWindow`, `Views/Dialogs.cs`(코드로 만드는 대화상자)
@@ -62,7 +62,8 @@ src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compr
 
 - **.NET 9 `TarReader` 버그**: 탐색 불가능한 스트림(zstd)에서 엔트리 데이터를 읽지 않고 다음 엔트리로 넘어가면, 데이터가 1바이트인 경우 헤더 위치가 어긋난다. 그래서 `TarZstArchive`는 다음 엔트리로 가기 전에 항상 `DrainAsync`로 남은 데이터를 직접 읽어 버린다. 이 처리를 지우지 말 것(회귀 테스트: `Skipping_tiny_entries_works`).
 - `TarWriter`는 엔트리 데이터 스트림의 `Length`가 필요하다. 그래서 진행률용 `CountingReadStream`은 Seek/Length를 원본 스트림에 그대로 넘긴다.
-- 무거운 동기 작업(파일 목록 수집 등)은 UI 스레드에서 돌리지 않는다(`Task.Run`).
+- 무거운 동기 작업(파일 목록 수집 등)은 UI 스레드에서 돌리지 않는다(`Task.Run`). `ExtractAsync`와 `CompressAsync`도 여기에 든다: 해제는 파일을 동기로 쓰고, 압축은 `HandoffStream`의 대기열이 차면 호출한 스레드가 기다린다.
+- 항목마다 여는 `FileStream`에 큰 버퍼를 주지 않는다(`PerEntryFileBufferSize = 0`). 열 때마다 그 크기의 배열을 새로 만든다. 성능 결정과 측정값은 `docs/DECISIONS.md` 8절.
 - **암호화는 범위 밖이다.** tar.zst 표준에 암호화가 생기기 전까지 기획하지 않는다(자체 형식 WZE는 삭제했다).
 - `Progress<T>`는 UI 스레드에서 만들어야 콜백이 UI 스레드로 온다.
 - **셸 확장 DLL의 버그는 탐색기를 죽인다.** COM 함수 밖으로 예외를 내보내지 않고, 오래 걸리는 호출을 하지 않는다. 탐색기는 한 번 로드한 DLL을 놓지 않으므로, 고친 DLL을 탐색기에서 확인하려면 다시 [등록]한다(내용이 바뀌면 새 파일 이름으로 꺼내진다).
