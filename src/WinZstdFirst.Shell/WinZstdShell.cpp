@@ -4,7 +4,7 @@
 //   1. 고른 항목의 경로를 읽는다.
 //   2. 메뉴 항목을 넣는다.
 //   3. 항목이 눌리면 WinZstdFirst.exe를 한 번 실행하고 경로 목록을 이름 있는 파이프로 넘긴다.
-// 압축·해제는 전부 exe가 한다. 여기서는 파일을 열지 않는다(확장자만 본다).
+// 압축·해제는 전부 exe가 한다. 여기서는 파일을 열지 않는다(확장자와, 폴더인지만 본다).
 //
 // 규칙: 예외를 COM 함수 밖으로 내보내지 않는다. 오래 걸리는 호출을 하지 않는다.
 // 설계: docs/SHELL-EXTENSION-DESIGN.md
@@ -79,9 +79,13 @@ bool EndsWithNoCase(const std::wstring& text, const wchar_t* suffix)
 }
 
 // 풀기 verb가 등록되는 확장자와 같아야 한다(.tar.zst는 .zst로 끝나므로 포함된다).
+// 폴더는 이름이 .zst로 끝나도 압축 파일이 아니다(풀기 verb도 폴더에는 나오지 않는다).
+// 확장자가 맞을 때만 속성을 한 번 묻는다. 파일을 열지는 않는다. 속성을 읽지 못하면 파일로 본다.
 bool IsArchivePath(const std::wstring& path)
 {
-    return EndsWithNoCase(path, L".zst") || EndsWithNoCase(path, L".tzst");
+    if (!EndsWithNoCase(path, L".zst") && !EndsWithNoCase(path, L".tzst")) return false;
+    DWORD attributes = GetFileAttributesW(path.c_str());
+    return attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
 // 명령줄 인자 하나를 따옴표로 감싼다. 경로에는 따옴표가 올 수 없으므로 끝의 역슬래시만 처리한다

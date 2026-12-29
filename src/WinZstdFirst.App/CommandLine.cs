@@ -57,8 +57,8 @@ internal sealed record StartupCommand(Verb Verb, IReadOnlyList<string> Paths, st
 
         if (verb is null)
         {
-            // 동사 없이 경로만 온 경우
-            if (args.Length == 1 && ArchiveNaming.IsArchivePath(args[0])) return new(Verb.Open, args);
+            // 동사 없이 경로만 온 경우. 폴더는 이름이 .zst로 끝나도 압축 파일이 아니다.
+            if (args.Length == 1 && ArchiveNaming.IsArchivePath(args[0]) && !Directory.Exists(args[0])) return new(Verb.Open, args);
             return new(Verb.Compress, args);
         }
 
