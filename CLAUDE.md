@@ -8,12 +8,12 @@ Windows에서 `.tar.zst`를 **임시 파일 없이 메모리 스트림만으로*
 
 ## 기술 스택 및 제약
 
-- **.NET 9로 개발한다** (특별한 언급이 없는 한). VS 2022 Enterprise 환경이라서 그렇다. 나중에 VS 2026 Community + .NET 10으로 옮길 예정이다. 전환할 때는 `Directory.Build.props`의 `TargetFramework`와 `global.json`만 바꾸면 된다.
-  - 이 PC에는 SDK 10도 설치되어 있으므로 `global.json`으로 SDK 9.0.3xx에 고정해 두었다.
+- **.NET 10으로 개발한다** (특별한 언급이 없는 한). 2026-12-30에 .NET 9에서 옮겼다. 대상 프레임워크는 `Directory.Build.props`의 `TargetFramework`, SDK는 `global.json`(10.0.x로 고정)에 적혀 있다.
+  - VS 2022와 VS 2026 어느 쪽에서도 빌드된다(셸 확장 DLL은 설치된 VS의 기본 도구 집합을 쓴다).
 - GUI: **Avalonia 11.3**. zstd: **ZstdSharp.Port**(순수 C# 포팅, 네이티브 DLL 없음). tar: `System.Formats.Tar`(PAX).
 - zstd/tar 외부 CLI를 호출하지 않는다.
 - **UI와 코어를 분리한다.** `WinZstdFirst.Core`는 Avalonia를 참조하지 않는다.
-- `WinZstdFirst.App`만 Windows 전용 대상(`net9.0-windows10.0.17763.0`)이다(Windows 알림 API). csproj가 `Directory.Build.props`의 값 뒤에 `-windows...`를 붙이므로 .NET 10 전환 방법은 그대로다.
+- `WinZstdFirst.App`만 Windows 전용 대상(`net10.0-windows10.0.17763.0`)이다(Windows 알림 API). csproj가 `Directory.Build.props`의 값 뒤에 `-windows...`를 붙인다.
 - 사용자에게 하는 말, 코드 주석, 문서는 **한국어**로 쓴다.
 - 기획에 없어서 임의로 정한 사항은 `docs/DECISIONS.md`에 기록하고 사용자에게 알린다.
 
@@ -27,7 +27,7 @@ dotnet run --project src\WinZstdFirst.App                                       
 dotnet publish src\WinZstdFirst.App -p:PublishProfile=SingleExe                              # 단일 exe → publish\WinZstdFirst.exe
 pwsh tools\build-shell.ps1                                                                   # 셸 확장 DLL(C++)만 빌드. 게시 프로필은 이것을 알아서 부른다
 pwsh tools\check-lang.ps1                                                                    # 번역 누락 검사
-src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compress-quick "C:\경로\폴더"          # 우클릭 메뉴와 같은 실행
+src\WinZstdFirst.App\bin\Debug\net10.0-windows10.0.17763.0\WinZstdFirst.exe compress-quick "C:\경로\폴더"          # 우클릭 메뉴와 같은 실행
 ```
 
 앱 실행 인자: `compress|compress-quick <경로...>`, `extract|extract-quick|open <아카이브>`, `register|unregister`. 동사 없이 경로만 주면 아카이브 1개는 열기, 그 외는 압축 창이 뜬다(`CommandLine.cs`). 동사 뒤 옵션(셸 확장 DLL이 쓴다): `--to <폴더>`(결과를 놓을 폴더), `--subfolder`(`extract-quick --to`에서 이름 폴더를 만든다), `--paths-from-pipe <이름>`(경로 목록을 파이프에서 읽는다).
@@ -61,7 +61,7 @@ src\WinZstdFirst.App\bin\Debug\net9.0-windows10.0.17763.0\WinZstdFirst.exe compr
 
 ## 주의할 점
 
-- **.NET 9 `TarReader` 버그**: 탐색 불가능한 스트림(zstd)에서 엔트리 데이터를 읽지 않고 다음 엔트리로 넘어가면, 데이터가 1바이트인 경우 헤더 위치가 어긋난다. 그래서 `TarZstArchive`는 다음 엔트리로 가기 전에 항상 `DrainAsync`로 남은 데이터를 직접 읽어 버린다. 이 처리를 지우지 말 것(회귀 테스트: `Skipping_tiny_entries_works`).
+- **`TarReader` 버그(.NET 9에서 발견, .NET 10에서 고쳐졌는지는 확인하지 않았다)**: 탐색 불가능한 스트림(zstd)에서 엔트리 데이터를 읽지 않고 다음 엔트리로 넘어가면, 데이터가 1바이트인 경우 헤더 위치가 어긋난다. 그래서 `TarZstArchive`는 다음 엔트리로 가기 전에 항상 `DrainAsync`로 남은 데이터를 직접 읽어 버린다. 이 처리를 지우지 말 것(회귀 테스트: `Skipping_tiny_entries_works`).
 - `TarWriter`는 엔트리 데이터 스트림의 `Length`가 필요하다. 그래서 진행률용 `CountingReadStream`은 Seek/Length를 원본 스트림에 그대로 넘긴다.
 - 무거운 동기 작업(파일 목록 수집 등)은 UI 스레드에서 돌리지 않는다(`Task.Run`). `ExtractAsync`와 `CompressAsync`도 여기에 든다: 해제는 파일을 동기로 쓰고, 압축은 `HandoffStream`의 대기열이 차면 호출한 스레드가 기다린다.
 - 항목마다 여는 `FileStream`에 큰 버퍼를 주지 않는다(`PerEntryFileBufferSize = 0`). 열 때마다 그 크기의 배열을 새로 만든다. 성능 결정과 측정값은 `docs/DECISIONS.md` 8절.

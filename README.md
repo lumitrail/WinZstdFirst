@@ -1,6 +1,8 @@
 # ZSTD 좋아요 써보세요
-- ZSTD는 빠릅니다! 특히 압축 해제가 빠름!
-	- 폴더 하나(381MB, 파일 3,703개)를 압축하고 풀어 봄
+- ZSTD는 zip, 7z, rar처럼 압축 방식입니다.
+	- z standard라고 합니다.
+- ZSTD는 빠릅니다!
+	- 샘플 폴더 하나(381MB, 파일 3,703개)를 압축하고 풀어 봄
 		- 압축: zip 3.3초 → zst 0.8초 (약 4배 빠름)
 		- 해제: zip 4.4초 → zst 2.8초 (약 1.6배 빠름)
 		- 결과 크기: zip 150MB → zst 130MB (원본의 39% → 34%)
@@ -8,13 +10,15 @@
 		- 압축: zip 20.9초 → zst 0.7초 (약 30배 빠름)
 		- 해제: zip 1.6초 → zst 0.8초 (약 2배 빠름)
 		- 결과 크기: zip 140MB → zst 130MB
-	- 잰 조건: zip은 7-Zip 26.06의 "보통"(`-mx5`), zst는 이 프로그램의 기본값(레벨 3). Ryzen 5 7500F(6코어 12스레드), NVMe SSD, 3번 잰 중앙값. 데이터는 .NET SDK 폴더(실행 파일 위주)
-- 근데 불편합니다!
-	- 여러 파일 압축을 지원 안 해서 .tar로 묶고 나서 .zst로 압축해야 함
-	- 이게 GUI 위주 windows 사용자들에게는 낯선 사용법임
-	- windows에서는 zst 사용을 편리하게 만든 앱이 잘 없음
-
-그래서 만들었음!
+	- 실험 조건:
+		- zip은 7-Zip 26.06의 "보통"(`-mx5`)
+		- zst는 기본값(레벨 3)
+		- Ryzen 5 7500F(6코어 12스레드), NVMe SSD, 3번 잰 중앙값. 데이터는 .NET SDK 폴더(실행 파일 위주)
+## 하지만 사용이 불편
+- 여러 파일 압축을 지원 안 해서 .tar로 묶고 나서 .zst로 압축해야 함
+- 리눅스에서는 일상이지만, windows에서는 낯선 사용법임
+- 현재 windows에서는 zst 사용을 편리하게 만든 앱이 잘 없음(못 찾음)
+## 그래서 만들었음!
 # WinZstdFirst
 Windows에서 `.tar.zst`를 만들고 푸는 프로그램.
 64비트의 Windows 10 또는 Windows 11에서 사용 가능!
@@ -88,7 +92,7 @@ WinZstdFirst.exe unregister                        # 우클릭 메뉴 해제
 
 ## 빌드
 
-필요한 것: .NET SDK 9.0.3xx(`global.json`으로 고정). 단일 exe를 게시하려면 Visual Studio 2022의 "C++를 사용한 데스크톱 개발" 워크로드와 PowerShell 7(`pwsh`)도 필요합니다.
+필요한 것: .NET SDK 10.0(`global.json`으로 고정). 단일 exe를 게시하려면 Visual Studio(2022 또는 2026)의 "C++를 사용한 데스크톱 개발" 워크로드와 PowerShell 7(`pwsh`)도 필요합니다.
 
 ```powershell
 dotnet build WinZstdFirst.sln
@@ -118,7 +122,7 @@ dotnet publish src\WinZstdFirst.App -p:PublishProfile=SingleExe
 | `tests/WinZstdFirst.Core.Tests` | xUnit 테스트 |
 | `docs` | 결정 사항([DECISIONS.md](docs/DECISIONS.md)), 셸 확장 설계([SHELL-EXTENSION-DESIGN.md](docs/SHELL-EXTENSION-DESIGN.md)) |
 
-스택: .NET 9, [Avalonia](https://avaloniaui.net/) 11.3, [ZstdSharp.Port](https://github.com/oleg-st/ZstdSharp)(zstd의 C# 포팅, 네이티브 DLL 없음), `System.Formats.Tar`(PAX 형식). zstd나 tar 외부 프로그램은 호출하지 않습니다.
+스택: .NET 10, [Avalonia](https://avaloniaui.net/) 11.3, [ZstdSharp.Port](https://github.com/oleg-st/ZstdSharp)(zstd의 C# 포팅, 네이티브 DLL 없음), `System.Formats.Tar`(PAX 형식). zstd나 tar 외부 프로그램은 호출하지 않습니다.
 
 ## 라이선스
 

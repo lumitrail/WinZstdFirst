@@ -11,10 +11,10 @@
 |---|------|-----------|------|
 | 1-1 | zstd 구현 | **ZstdSharp.Port 0.9.1** (zstd를 C#으로 포팅한 것, 네이티브 DLL 없음, 멀티스레드 지원) | 확정 |
 | 1-2 | tar 구현 | .NET 기본 `System.Formats.Tar`, **PAX 형식**(긴 이름, 유니코드, 8GB 넘는 파일 지원) | 확정 |
-| 1-3 | Avalonia 버전 | **11.3.23** 유지. 12.x로 올리는 것은 .NET 10 전환 때 함께 검토한다. | 확정(유지) |
+| 1-3 | Avalonia 버전 | **11.3.23** 유지. .NET 10으로 옮길 때도 그대로 두었다. 12.x로 올리는 것은 따로 검토한다. | 확정(유지) |
 | 1-4 | 구조 | `WinZstdFirst.Core`(UI 없음) / `WinZstdFirst.App`(Avalonia) / `WinZstdFirst.Core.Tests`. UI 교체나 CLI 추가가 가능하다. | 확정 |
 | 1-5 | UI 패턴 | 코드 비하인드(MVVM 라이브러리 없음) | 확정(현행 유지) |
-| 1-6 | 앱 대상 프레임워크 | `WinZstdFirst.App`만 **Windows 전용**(`net9.0-windows10.0.17763.0`). Windows 알림 API 때문이다. Core와 테스트는 `net9.0` 그대로다. 빌드 결과 폴더가 `bin\Debug\net9.0-windows10.0.17763.0\`으로 바뀌었다. | 확정 |
+| 1-6 | 앱 대상 프레임워크 | `WinZstdFirst.App`만 **Windows 전용**(`net10.0-windows10.0.17763.0`). Windows 알림 API 때문이다. Core와 테스트는 `net10.0` 그대로다. 빌드 결과 폴더는 `bin\Debug\net10.0-windows10.0.17763.0\`이다. | 확정 |
 
 ## 2. 암호화 — 삭제 (확정)
 
@@ -98,10 +98,11 @@ tar.zst에는 표준 암호화가 없다. 자체 형식(WZE v1, `.tar.zst.wze`)�
 - **정보 창과 라이선스 고지(2026-12-29)**: 모든 창의 제목 표시줄 우클릭 메뉴(시스템 메뉴, Alt+Space)의 '닫기' 바로 위에 "WinZstdFirst 정보"가 있다(끝에 ...를 붙이지 않는다). 누르면 버전과 오픈소스 라이선스 원문을 보여준다.
   - 원문은 `src/WinZstdFirst.App/Licenses/*.txt`이고 exe에 리소스로 들어간다. 파일의 **첫 줄이 목록에 보이는 이름**이고, 파일 이름 앞의 숫자가 순서다.
   - 들어 있는 것: ZstdSharp.Port, Zstandard(ZstdSharp이 옮겨 온 원본), Avalonia(DataGrid 포함), MicroCom, Tmds.DBus, SkiaSharp/HarfBuzzSharp와 그 안의 구성 요소(Skia, HarfBuzz 등), ANGLE, .NET 런타임과 그 안의 구성 요소. 단일 exe에 런타임과 네이티브 DLL이 모두 들어가므로 이들도 고지한다.
-  - 원문의 출처: NuGet 패키지 안의 파일(SkiaSharp 2.88.9, ANGLE, .NET 런타임 9.0.23), 패키지에 파일이 없는 것은 각 프로젝트 저장소의 라이선스 파일. **패키지 버전을 올리면 이 파일들도 다시 확인한다**(특히 큰 파일 2개: SkiaSharp와 .NET의 third-party notices).
+  - 원문의 출처: NuGet 패키지 안의 파일(SkiaSharp 2.88.9, ANGLE, .NET 런타임 10.0.16), 패키지에 파일이 없는 것은 각 프로젝트 저장소의 라이선스 파일. **패키지 버전을 올리면 이 파일들도 다시 확인한다**(특히 큰 파일 2개: SkiaSharp와 .NET의 third-party notices).
   - 임의로 정한 것: ① 버전은 `Directory.Build.props`의 `Version`에 적는다(지금 1.0.0. 전에는 어디에도 없어서 exe 속성에 1.0.0으로 나왔다). 버전을 올릴 때 여기를 고친다. ② 대화상자(주인 창이 있는 창)에는 메뉴 항목을 넣지 않는다. ③ 목록의 이름은 번역하지 않는다(영어).
   - **이 프로그램의 라이선스는 MIT(확정)**. 저장소 루트의 `LICENSE`가 원문이고, 같은 파일이 exe에 들어가 정보 창 목록의 맨 앞에 나온다. 저작권 표시는 `Directory.Build.props`의 `Copyright`(정보 창과 exe 속성에 나온다)이며 `LICENSE`의 줄과 같게 둔다. 임의로 정한 것: 저작권자 이름은 git 사용자 이름 `lumitrail`, 연도는 첫 커밋의 2026.
-- **.NET 10 전환**: 그때 가서 검토한다(확정). 확인할 것: `TarZstArchive.DrainAsync`의 TarReader 버그 우회 코드를 유지해야 하는지, Avalonia 12 전환 여부.
+- **.NET 10 전환(2026-12-30, 완료)**: `Directory.Build.props`의 `TargetFramework`를 `net10.0`으로, `global.json`의 SDK를 10.0.x로 바꿨다. 코드는 고치지 않았다. 테스트 52개 통과, 단일 exe 게시 확인. 정보 창의 .NET third-party notices를 런타임 10.0.16의 것으로 바꿨다(.NET의 MIT 라이선스 원문은 9와 같다).
+  - 임의로 정한 것: ① `TarZstArchive.DrainAsync`의 TarReader 버그 우회 코드는 **그대로 둔다**. .NET 10에서 고쳐졌는지 확인하지 않았고, 두어도 해가 없다. ② Avalonia는 **11.3.23 그대로** 둔다. 12 전환은 따로 검토한다.
 
 ## 8. 성능 (2026-12-29 확정)
 
