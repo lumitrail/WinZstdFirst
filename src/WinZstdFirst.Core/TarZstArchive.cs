@@ -366,6 +366,7 @@ public static class TarZstArchive
         int files = 0, dirs = 0, longPaths = 0;
         long bytes = 0;
         ConflictAction? applyToAll = null;
+        bool verifiedForOverwrite = false;
         string? current = null;
         string? partialFile = null;
 
@@ -471,6 +472,13 @@ public static class TarZstArchive
                             target = ArchiveNaming.GetUniquePath(target);
                             break;
                         case ConflictAction.Overwrite:
+                            if (!verifiedForOverwrite)
+                            {
+                                current = archiveFull;
+                                await VerifyBeforeOverwriteAsync(archiveFull, tracker, anyExtracted: files > 0, cancellationToken)
+                                    .ConfigureAwait(false);
+                                verifiedForOverwrite = true;
+                            }
                             var attrs = File.GetAttributes(target);
                             if (attrs.HasFlag(FileAttributes.ReadOnly))
                                 File.SetAttributes(target, attrs & ~FileAttributes.ReadOnly);
@@ -514,7 +522,7 @@ public static class TarZstArchive
         catch (Exception ex)
         {
             if (partialFile is not null) TryDeleteFile(partialFile);
-            if (ex is OperationCanceledException) throw;
+            if (ex is OperationCanceledException or ArchiveException) throw; // ArchiveException은 메시지가 이미 완성돼 있다.
 
             var mapped = ArchiveException.From(ex, current);
             if (mapped.Kind == ArchiveErrorKind.CorruptArchive)
@@ -522,7 +530,7 @@ public static class TarZstArchive
                 // 이미 푼 파일은 남긴다(DECISIONS 4-3). 체크섬은 아카이브 전체에 하나라서 어느 파일이 깨졌는지는 알 수 없다.
                 if (files > 0)
                     mapped = new ArchiveException(ArchiveErrorKind.CorruptArchive, archiveFull, ex,
-                        L.T("압축 파일이 손상되었습니다. 이미 푼 파일은 지우지 않았지만, 일부가 원본과 다를 수 있습니다.")
+                        L.T("압축 파일이 손상되었습니다.") + " " + L.T("이미 푼 파일은 지우지 않았지만, 일부가 원본과 다를 수 있습니다.")
                         + "\n" + L.T("경로: {0}", archiveFull) + "\n" + L.T("상세: {0}", ex.Message));
                 else if (mapped.Path != archiveFull)
                     mapped = new ArchiveException(ArchiveErrorKind.CorruptArchive, archiveFull, ex);
@@ -608,6 +616,8 @@ public static class TarZstArchive
                             target = ArchiveNaming.GetUniquePath(target);
                             break;
                         case ConflictAction.Overwrite:
+                            current = archiveFull;
+                            await VerifyBeforeOverwriteAsync(archiveFull, tracker, anyExtracted: false, ct).ConfigureAwait(false);
                             var attrs = File.GetAttributes(target);
                             if (attrs.HasFlag(FileAttributes.ReadOnly))
                                 File.SetAttributes(target, attrs & ~FileAttributes.ReadOnly);
@@ -863,6 +873,42 @@ public static class TarZstArchive
     /// </summary>
     private static async ValueTask VerifyToEndAsync(Stream data, CancellationToken ct) =>
         await CountBytesAsync(data, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// 기존 파일을 덮어쓰기 전에 아카이브 전체를 따로 열어 끝까지 풀어 본다(디스크에는 쓰지 않는다).
+    /// 체크섬은 맨 끝에 있어서, 풀면서 확인하면 손상을 알았을 때는 멀쩡하던 기존 파일이 이미 바뀐 뒤다.
+    /// 작업마다 첫 덮어쓰기 직전에 한 번만 부른다. 덮어쓸 일이 없으면 부르지 않으므로 비용도 없다.
+    /// 진행률은 전체 양에 아카이브 크기를 한 번 더 얹어 이어서 센다(막대가 한 번 줄었다가 계속 나아간다).
+    /// </summary>
+    private static async ValueTask VerifyBeforeOverwriteAsync(string archiveFull, ProgressTracker tracker,
+        bool anyExtracted, CancellationToken ct)
+    {
+        string? item = tracker.CurrentItem;
+        tracker.CurrentItem = L.T("덮어쓰기 전에 압축 파일을 검사하는 중...");
+        try
+        {
+            var fs = new FileStream(archiveFull, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, FileBufferSize);
+            var zstd = new DecompressionStream(new CountingReadStream(fs, tracker.Add, leaveOpen: false),
+                checkEndOfStream: true, leaveOpen: false);
+            await using (zstd.ConfigureAwait(false))
+            {
+                tracker.Total += fs.Length;
+                tracker.Report(force: true);
+                await CountBytesAsync(zstd, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var mapped = ArchiveException.From(ex, archiveFull);
+            if (mapped.Kind != ArchiveErrorKind.CorruptArchive) throw mapped;
+
+            string text = L.T("압축 파일이 손상되어 기존 파일을 덮어쓰지 않았습니다.");
+            if (anyExtracted) text += " " + L.T("이미 푼 파일은 지우지 않았지만, 일부가 원본과 다를 수 있습니다.");
+            throw new ArchiveException(ArchiveErrorKind.CorruptArchive, archiveFull, ex,
+                text + "\n" + L.T("경로: {0}", archiveFull) + "\n" + L.T("상세: {0}", ex.Message));
+        }
+        tracker.CurrentItem = item;
+    }
 
     /// <summary>
     /// 읽지 않은 엔트리 데이터를 직접 끝까지 읽어 버린다.

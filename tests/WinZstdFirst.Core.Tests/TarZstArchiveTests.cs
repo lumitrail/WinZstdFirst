@@ -135,6 +135,63 @@ public class TarZstArchiveTests
         Assert.False(File.Exists(tmp.Combine("dst", "data.bin")));
     }
 
+    // 덮어쓰기는 되돌릴 수 없으므로, 첫 덮어쓰기 전에 아카이브를 먼저 검사한다. 손상이면 기존 파일은 그대로 남아야 한다.
+    [Fact]
+    public async Task Damaged_archive_does_not_overwrite_existing_files()
+    {
+        using var tmp = new TempDir();
+        byte[] a = RandomBytes(300_000, 1), b = RandomBytes(300_000, 2);
+        tmp.WriteFile("src/a.bin", a);
+        tmp.WriteFile("src/b.bin", b);
+        string archive = tmp.Combine("src.tar.zst");
+        await TarZstArchive.CompressAsync([tmp.Combine("src")], archive);
+        byte[] good = File.ReadAllBytes(archive);
+
+        string existing = tmp.WriteFile("dst/src/b.bin", "old");
+        var overwrite = new ExtractOptions { DefaultConflictAction = ConflictAction.Overwrite };
+
+        // a.bin의 내용 안쪽(앞 1/4 지점)을 바꾼다. b.bin 자체는 멀쩡하지만 어느 파일이 깨졌는지는 알 수 없다.
+        byte[] bad = (byte[])good.Clone();
+        bad[bad.Length / 4] ^= 1;
+        File.WriteAllBytes(archive, bad);
+
+        var ex = await Assert.ThrowsAsync<ArchiveException>(() => TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"), overwrite));
+        Assert.Equal(ArchiveErrorKind.CorruptArchive, ex.Kind);
+        Assert.Equal("old", File.ReadAllText(existing));
+
+        // 멀쩡한 아카이브는 검사를 통과하고 덮어쓴다. 진행률은 검사한 만큼 전체가 늘어나고 끝에서 꽉 찬다.
+        File.WriteAllBytes(archive, good);
+        var reports = new List<ArchiveProgress>();
+        var r = await TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"), overwrite, null, new SyncProgress(reports.Add));
+        Assert.Equal(2, r.FileCount);
+        Assert.Equal(a, File.ReadAllBytes(tmp.Combine("dst", "src", "a.bin")));
+        Assert.Equal(b, File.ReadAllBytes(existing));
+        Assert.Equal(good.Length * 2L, reports[^1].TotalBytes);
+        Assert.Equal(reports[^1].TotalBytes, reports[^1].ProcessedBytes);
+    }
+
+    [Fact]
+    public async Task Damaged_plain_zst_does_not_overwrite_existing_file()
+    {
+        using var tmp = new TempDir();
+        string archive = tmp.Combine("data.bin.zst");
+        using (var fs = File.Create(archive))
+        using (var z = new CompressionStream(fs, 3))
+        {
+            z.SetParameter(ZstdSharp.Unsafe.ZSTD_cParameter.ZSTD_c_checksumFlag, 1);
+            z.Write(RandomBytes(500_000, 3));
+        }
+        byte[] bytes = File.ReadAllBytes(archive);
+        bytes[bytes.Length / 2] ^= 1;
+        File.WriteAllBytes(archive, bytes);
+        string existing = tmp.WriteFile("dst/data.bin", "old");
+
+        var ex = await Assert.ThrowsAsync<ArchiveException>(() => TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"),
+            new ExtractOptions { DefaultConflictAction = ConflictAction.Overwrite }));
+        Assert.Equal(ArchiveErrorKind.CorruptArchive, ex.Kind);
+        Assert.Equal("old", File.ReadAllText(existing));
+    }
+
     // GNU tar는 끝 표시 뒤를 0으로 채워 10KB 단위로 맞춘다. 끝까지 읽을 때 이것을 손상으로 보면 안 된다.
     [Fact]
     public async Task Zero_padding_after_tar_end_is_accepted()
