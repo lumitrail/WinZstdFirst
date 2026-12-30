@@ -77,6 +77,91 @@ public class TarZstArchiveTests
         Assert.Equal(ArchiveErrorKind.CorruptArchive, ex.Kind);
     }
 
+    // 구조(zstd 블록, tar 헤더)는 멀쩡하고 내용이나 끝부분만 달라진 경우. zstd 체크섬까지 읽어야 알 수 있다.
+    // 무작위 데이터는 압축되지 않아 원본 바이트 그대로 들어가므로, 가운데 바이트를 바꿔도 해독 오류가 나지 않는다.
+    [Theory]
+    [InlineData("middle")]    // 파일 내용 1바이트
+    [InlineData("checksum")]  // 맨 끝의 체크섬 4바이트 중 하나
+    [InlineData("cut-tail")]  // 끝 1바이트가 잘림
+    [InlineData("garbage")]   // 뒤에 다른 데이터가 붙음
+    public async Task Damaged_content_is_detected_by_checksum(string damage)
+    {
+        using var tmp = new TempDir();
+        string file = tmp.WriteFile("a.bin", RandomBytes(1_000_000, 7));
+        string archive = tmp.Combine("a.tar.zst");
+        await TarZstArchive.CompressAsync([file], archive);
+
+        byte[] bytes = File.ReadAllBytes(archive);
+        switch (damage)
+        {
+            case "middle": bytes[bytes.Length / 2] ^= 1; break;
+            case "checksum": bytes[^1] ^= 1; break;
+            case "cut-tail": bytes = bytes[..^1]; break;
+            case "garbage": bytes = [.. bytes, .. new byte[16]]; break;
+        }
+        File.WriteAllBytes(archive, bytes);
+
+        var ex = await Assert.ThrowsAsync<ArchiveException>(() => TarZstArchive.ExtractAsync(archive, tmp.Combine("dst")));
+        Assert.Equal(ArchiveErrorKind.CorruptArchive, ex.Kind);
+        Assert.Equal(archive, ex.Path);
+        // 이미 푼 파일은 남긴다(어느 파일이 깨졌는지 알 수 없으므로 지우지 않는다).
+        Assert.True(File.Exists(tmp.Combine("dst", "a.bin")));
+
+        ex = await Assert.ThrowsAsync<ArchiveException>(async () =>
+        {
+            await foreach (var _ in TarZstArchive.ListAsync(archive)) { }
+        });
+        Assert.Equal(ArchiveErrorKind.CorruptArchive, ex.Kind);
+    }
+
+    [Fact]
+    public async Task Damaged_plain_zst_is_detected_and_output_removed()
+    {
+        using var tmp = new TempDir();
+        string archive = tmp.Combine("data.bin.zst");
+        using (var fs = File.Create(archive))
+        using (var z = new CompressionStream(fs, 3))
+        {
+            z.SetParameter(ZstdSharp.Unsafe.ZSTD_cParameter.ZSTD_c_checksumFlag, 1);
+            z.Write(RandomBytes(500_000, 3));
+        }
+        byte[] bytes = File.ReadAllBytes(archive);
+        bytes[bytes.Length / 2] ^= 1;
+        File.WriteAllBytes(archive, bytes);
+
+        var ex = await Assert.ThrowsAsync<ArchiveException>(() => TarZstArchive.ExtractAsync(archive, tmp.Combine("dst")));
+        Assert.Equal(ArchiveErrorKind.CorruptArchive, ex.Kind);
+        // 결과가 파일 하나뿐이라 깨진 것이 그 파일임이 확실하다. 남기지 않는다.
+        Assert.False(File.Exists(tmp.Combine("dst", "data.bin")));
+    }
+
+    // GNU tar는 끝 표시 뒤를 0으로 채워 10KB 단위로 맞춘다. 끝까지 읽을 때 이것을 손상으로 보면 안 된다.
+    [Fact]
+    public async Task Zero_padding_after_tar_end_is_accepted()
+    {
+        using var tmp = new TempDir();
+        string archive = tmp.Combine("padded.tar.zst");
+        using (var fs = File.Create(archive))
+        using (var z = new CompressionStream(fs, 3))
+        {
+            z.SetParameter(ZstdSharp.Unsafe.ZSTD_cParameter.ZSTD_c_checksumFlag, 1);
+            using (var tar = new TarWriter(z, TarEntryFormat.Pax, leaveOpen: true))
+            {
+                var entry = new PaxTarEntry(TarEntryType.RegularFile, "a.txt") { DataStream = new MemoryStream("padded"u8.ToArray()) };
+                tar.WriteEntry(entry);
+            }
+            z.Write(new byte[10240 * 20]);
+        }
+
+        var r = await TarZstArchive.ExtractAsync(archive, tmp.Combine("dst"));
+        Assert.Equal(1, r.FileCount);
+        Assert.Equal("padded", File.ReadAllText(tmp.Combine("dst", "a.txt")));
+
+        var entries = new List<ArchiveEntryInfo>();
+        await foreach (var e in TarZstArchive.ListAsync(archive)) entries.Add(e);
+        Assert.Single(entries);
+    }
+
     private static void WritePlainZst(string path, byte[] content)
     {
         using var fs = File.Create(path);

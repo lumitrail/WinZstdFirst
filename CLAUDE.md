@@ -62,6 +62,7 @@ src\WinZstdFirst.App\bin\Debug\net10.0-windows10.0.17763.0\WinZstdFirst.exe comp
 ## 주의할 점
 
 - **`TarReader` 버그(.NET 9에서 발견, .NET 10에서 고쳐졌는지는 확인하지 않았다)**: 탐색 불가능한 스트림(zstd)에서 엔트리 데이터를 읽지 않고 다음 엔트리로 넘어가면, 데이터가 1바이트인 경우 헤더 위치가 어긋난다. 그래서 `TarZstArchive`는 다음 엔트리로 가기 전에 항상 `DrainAsync`로 남은 데이터를 직접 읽어 버린다. 이 처리를 지우지 말 것(회귀 테스트: `Skipping_tiny_entries_works`).
+- **zstd 체크섬은 스트림을 끝까지 읽어야 검증된다.** `TarReader`는 tar 끝 표시에서 읽기를 멈추므로, 풀기와 목록 읽기는 그 뒤에 `VerifyToEndAsync`로 남은 스트림을 마저 읽는다. 이 처리를 지우면 손상된 아카이브가 오류 없이 풀린다(회귀 테스트: `Damaged_content_is_detected_by_checksum`). 결정은 `docs/DECISIONS.md` 4-3a.
 - `TarWriter`는 엔트리 데이터 스트림의 `Length`가 필요하다. 그래서 진행률용 `CountingReadStream`은 Seek/Length를 원본 스트림에 그대로 넘긴다.
 - 무거운 동기 작업(파일 목록 수집 등)은 UI 스레드에서 돌리지 않는다(`Task.Run`). `ExtractAsync`와 `CompressAsync`도 여기에 든다: 해제는 파일을 동기로 쓰고, 압축은 `HandoffStream`의 대기열이 차면 호출한 스레드가 기다린다.
 - 항목마다 여는 `FileStream`에 큰 버퍼를 주지 않는다(`PerEntryFileBufferSize = 0`). 열 때마다 그 크기의 배열을 새로 만든다. 성능 결정과 측정값은 `docs/DECISIONS.md` 8절.

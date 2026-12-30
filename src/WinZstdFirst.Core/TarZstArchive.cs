@@ -490,6 +490,9 @@ public static class TarZstArchive
                 bytes += entry.Length;
             }
 
+            current = archiveFull;
+            await VerifyToEndAsync(data, cancellationToken).ConfigureAwait(false);
+
             // 폴더 안에 파일을 쓰면 폴더 수정 시각이 바뀌므로 마지막에 한 번에 맞춘다(깊은 폴더부터).
             for (int i = directoryTimes.Count - 1; i >= 0; i--)
                 TrySetLastWriteTime(directoryTimes[i].Path, directoryTimes[i].Utc, isDirectory: true);
@@ -514,8 +517,16 @@ public static class TarZstArchive
             if (ex is OperationCanceledException) throw;
 
             var mapped = ArchiveException.From(ex, current);
-            if (mapped.Kind == ArchiveErrorKind.CorruptArchive && mapped.Path != archiveFull)
-                mapped = new ArchiveException(ArchiveErrorKind.CorruptArchive, archiveFull, ex);
+            if (mapped.Kind == ArchiveErrorKind.CorruptArchive)
+            {
+                // 이미 푼 파일은 남긴다(DECISIONS 4-3). 체크섬은 아카이브 전체에 하나라서 어느 파일이 깨졌는지는 알 수 없다.
+                if (files > 0)
+                    mapped = new ArchiveException(ArchiveErrorKind.CorruptArchive, archiveFull, ex,
+                        L.T("압축 파일이 손상되었습니다. 이미 푼 파일은 지우지 않았지만, 일부가 원본과 다를 수 있습니다.")
+                        + "\n" + L.T("경로: {0}", archiveFull) + "\n" + L.T("상세: {0}", ex.Message));
+                else if (mapped.Path != archiveFull)
+                    mapped = new ArchiveException(ArchiveErrorKind.CorruptArchive, archiveFull, ex);
+            }
             throw mapped;
         }
         finally
@@ -716,6 +727,7 @@ public static class TarZstArchive
                 if (previous is not null) await DrainAsync(previous, cancellationToken).ConfigureAwait(false);
                 entry = await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false);
                 previous = entry;
+                if (entry is null) await VerifyToEndAsync(data, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not ArchiveException)
             {
@@ -841,6 +853,16 @@ public static class TarZstArchive
             System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
         }
     }
+
+    /// <summary>
+    /// tar가 끝난 뒤에 남은 압축 스트림을 끝까지 읽어 버린다. 이 처리를 지우지 말 것.
+    /// zstd 체크섬은 프레임 맨 끝에 있고, 해독기는 프레임의 마지막 바이트까지 내보낸 뒤에야 비교한다.
+    /// TarReader는 끝 표시(0으로 찬 블록)를 만나면 더 읽지 않으므로, 여기서 마저 읽지 않으면
+    /// 체크섬 불일치도, 끝부분이 잘린 것(checkEndOfStream)도 알아채지 못한다
+    /// (회귀 테스트: TarZstArchiveTests.Damaged_content_is_detected_by_checksum).
+    /// </summary>
+    private static async ValueTask VerifyToEndAsync(Stream data, CancellationToken ct) =>
+        await CountBytesAsync(data, ct).ConfigureAwait(false);
 
     /// <summary>
     /// 읽지 않은 엔트리 데이터를 직접 끝까지 읽어 버린다.
